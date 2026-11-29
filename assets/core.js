@@ -155,7 +155,7 @@ var KPI_LOG_ACTIONS = {
   score: ['sua', 'Chấm điểm, nhận xét, giao việc'], reopen: ['sua', 'Mở lại phiếu đã chốt'], upload: ['them', 'Tải tệp lên'],
   pp2Get: ['xem', 'Xem phiếu PP2'], pp2List: ['xem', 'Xem danh sách đánh giá PP2'], pp2Save: ['sua', 'Lưu kê khai PP2'], pp2Score: ['sua', 'Chấm H, Q, T (PP2)'], pp2Assign: ['them', 'Giao việc (PP2)'],
   feedback: ['sua', 'Phản hồi không tán thành'], taskAccept: ['sua', 'Xác nhận / phản hồi nhiệm vụ được giao'], taskReassign: ['sua', 'Giao lại / rút nhiệm vụ'], taskExtend: ['sua', 'Gia hạn nhiệm vụ'],
-  leaderBoard: ['xem', 'Xem Dashboard lãnh đạo'], leaderProfile: ['xem', 'Xem hồ sơ cán bộ (Dashboard lãnh đạo)'],
+  leaderBoard: ['xem', 'Xem Dashboard lãnh đạo'], leaderProfile: ['xem', 'Xem hồ sơ cán bộ (Dashboard lãnh đạo)'], tvOpen: ['xem', 'Mở màn hình chiếu tivi'],
   assignBoard: ['xem', 'Xem trang Giao việc'], assignMany: ['them', 'Giao việc cho nhiều người'],
   evidenceSources: ['xem', 'Xem tệp kết quả của cấp dưới'], evidenceBorrow: ['them', 'Lấy tệp kết quả của cấp dưới'], evidenceAdd: ['them', 'Thêm minh chứng'], evidenceRemove: ['xoa', 'Xoá minh chứng'], evidenceGet: ['xem', 'Mở minh chứng'],
   catalog: ['xem', 'Xem danh mục sản phẩm'], adminCatalogSave: ['sua', 'Thêm / sửa mã danh mục'], adminCatalogDelete: ['xoa', 'Xoá mã danh mục'], adminCatalogImport: ['them', 'Nạp danh mục từ Excel'],
@@ -743,6 +743,7 @@ function KPI_createCore(store, env) {
       periods: store.all('Periods').slice().sort(function (a, b) { return str(b.startDate).localeCompare(str(a.startDate)); }).map(periodOut),
       config: publicConfig(),
       canUpload: !!env.evidence,
+      canTv: canTv(me),
       canAssign: on(me.isAdmin) || rank(me) <= KPI_LEVELS.pho.rank || !!(reportsMap()[str(me.id)] || []).length || !!Object.keys(extraIds(me)).length
     };
   };
@@ -1330,6 +1331,80 @@ function KPI_createCore(store, env) {
       status: ev ? str(ev.status) : (on(owner.selfEval) ? 'chua_lap' : 'khong_ke'), mgrComment: ev ? str(ev.mgrComment) : '',
       result: rated && KPI_RATE[str(rated.result)] ? KPI_RATE[str(rated.result)] : '', load: ldLoad(period), trend: trend, tasks: tasks, redo: redo, fbs: fbs };
   };
+
+  /* ---------- Màn hình tivi của lãnh đạo (không đăng nhập, chỉ đọc) ----------
+   * Trang tivi-kpi.html gọi hai hành động này kèm "mã trình chiếu" (khoá tvKey ở trang Cấu hình). Sai mã thì không trả gì.
+   * tvBoard chỉ đọc; tvSync nhờ máy chủ đồng bộ các bảng nguồn (nếu máy chủ có khai env.tvSync), tối đa một lần mỗi 50 phút. */
+  /** Ai được mở màn hình tivi: quản trị, Thủ trưởng cơ quan, và những người có CCCD trong khoá cấu hình tvUsers (quản trị sửa ở trang Cấu hình). */
+  function canTv(me) { var list = cfg('tvUsers', []); return on(me.isAdmin) || str(me.level) === 'thutruong' || (Array.isArray(list) && list.map(str).indexOf(str(me.id)) >= 0); }
+  /** Người có quyền bấm "Chiếu tivi": máy chủ trao mã trình chiếu để trang tivi tự chạy lâu dài mà không cần đăng nhập lại. Chưa có mã thì tạo. */
+  A.tvOpen = function (me) {
+    if (!canTv(me)) err('Tài khoản này chưa được phân quyền mở màn hình tivi.');
+    var k = str(cfg('tvKey', ''));
+    if (!k) { k = (env.uuid() + env.uuid()).replace(/[^a-z0-9]/gi, '').slice(0, 24); setCfg('tvKey', k); }
+    return { key: k };
+  };
+  function tvCheck(d) { var k = str(cfg('tvKey', '')); if (!k || str(d.key) !== k) err('Mã trình chiếu không đúng.'); }
+  function tvBoard(d) {
+    tvCheck(d);
+    var now = nowVn(), today = now.slice(0, 10), ps = store.all('Periods').filter(function (p) { return str(p.type) === 'thang'; });
+    var period = ps.filter(function (p) { return str(p.startDate) <= today && str(p.endDate) >= today; })[0] || ps.sort(function (a, b) { return str(b.startDate).localeCompare(str(a.startDate)); }).filter(function (p) { return str(p.startDate) <= today; })[0];
+    if (!period) err('Chưa có kỳ đánh giá tháng.');
+    var L = ldLoad(period), units = {}, cat = catalogMap();
+    store.all('Units').forEach(function (u) { units[str(u.id)] = u; });
+    var deptOf = function (id) { var g = 0; while (g++ < 20) { var u = units[id]; if (!u) break; var up = units[str(u.parentId)]; if (!up || !units[str(up.parentId)]) break; id = str(up.id); } return id; };
+    var short = function (n) { return str(n).split(/,\s*Cơ quan/i)[0].trim(); };
+    var P = {}, D = {}, order = [];
+    store.all('Users').forEach(function (u) {
+      if (!on(u.active) || !on(u.selfEval)) return;
+      var dep = deptOf(str(u.unitId)), dn = short((units[dep] || {}).name) || 'Chưa xếp đơn vị';
+      P[str(u.id)] = { id: str(u.id), name: str(u.fullName), dept: dep, deptName: dn, dn: 0, dh: 0, mn: 0, mh: 0, wk: 0 };
+      if (!D[dep]) { D[dep] = { id: dep, name: dn, people: 0, n: 0, h: 0, dn: 0, dh: 0, lk: 0 }; order.push(D[dep]); }
+      D[dep].people++;
+    });
+    var byEval = {}, lock = {};
+    store.all('Evaluations').forEach(function (e) { if (str(e.periodId) === str(period.id) && P[str(e.userId)]) byEval[str(e.id)] = str(e.userId); });
+    store.all('Reviews').forEach(function (r) { if (byEval[str(r.evalId)] && str(r.lock) === 'Khoá') lock[str(r.id)] = r; });
+    var rows = [], dayCnt = {}, noDate = 0, dueToday = 0, wait = 0, t0 = new Date(today + 'T00:00:00Z'), mon = new Date(t0 - ((t0.getUTCDay() + 6) % 7) * 864e5).toISOString().slice(0, 10), dayH = {};
+    store.all('Tasks').forEach(function (r) {
+      var uid = byEval[str(r.evalId)]; if (!uid) return;
+      var q = num(r.qty) || 1, h = ldTaskHours(r, q), wd = str(r.workDate), lk = lock[str(r.id)], c = cat[str(r.code)], p = P[uid], d0 = D[p.dept];
+      p.mn++; p.mh += h; d0.n++; d0.h += h;
+      if (lk) d0.lk++; else wait++;
+      if (!wd) noDate++; else { dayCnt[wd] = (dayCnt[wd] || 0) + 1; var k = uid + '|' + wd; dayH[k] = (dayH[k] || 0) + h; if (wd >= mon && wd <= today) p.wk += h; }
+      if (str(r.deadline) === today && !lk && !str(r.doneDate)) dueToday++;
+      rows.push({ u: uid, wd: wd, h: h, name: cut(r.name, 110), type: c ? str(c.type) : str(r.product), at: str(r.updatedAt), lk: lk ? 1 : 0, full: lk && has(lk.score) && num(r.g) > 0 && num(lk.score) >= num(r.g) - 1e-6 ? 1 : 0 });
+    });
+    // "Trong ngày": việc ghi ngày thực hiện là hôm nay; hôm nay chưa có việc nào thì lấy ngày gần nhất có việc để màn hình không trống
+    var day = today;
+    if (!dayCnt[today]) { var ds = Object.keys(dayCnt).filter(function (x) { return x <= today; }).sort(); if (ds.length) day = ds[ds.length - 1]; }
+    var feed = [];
+    rows.forEach(function (r) {
+      if (r.wd !== day) return;
+      var p = P[r.u], d0 = D[p.dept]; p.dn++; p.dh += r.h; d0.dn++; d0.dh += r.h;
+      var m = r.at.match(/^(\d{4}-\d{2}-\d{2})T(\d{2}):(\d{2})/), t = '';
+      if (m) { var vn = new Date(Date.parse(r.at) + 7 * 3600000).toISOString(); t = vn.slice(11, 16); }
+      feed.push({ t: t, at: r.at, who: p.name, dept: p.deptName, name: r.name, type: r.type, h: r2(r.h), lk: r.lk, full: r.full });
+    });
+    feed.sort(function (a, b) { return a.at < b.at ? 1 : a.at > b.at ? -1 : 0; });
+    var people = Object.keys(P).map(function (k) { var p = P[k]; return { id: p.id, name: p.name, dept: p.dept, deptName: p.deptName, dn: p.dn, dh: r2(p.dh), mn: p.mn, mh: r2(p.mh), wk: r2(p.wk), pct: L.quota > 0 ? r4(p.mh / L.quota) : 0 }; });
+    var totN = 0, totH = 0, totLk = 0;
+    order.forEach(function (x) { totN += x.n; totH += x.h; totLk += x.lk; x.h = r2(x.h); x.dh = r2(x.dh); x.pct = x.people && L.quota > 0 ? r4(x.h / (x.people * L.quota)) : 0; });
+    var over24 = Object.keys(dayH).filter(function (k) { return dayH[k] > 24; }).length;
+    return { now: now, today: today, day: day, period: { id: str(period.id), name: str(period.name), startDate: str(period.startDate), endDate: str(period.endDate) }, load: L,
+      month: { staff: people.length, n: totN, h: r2(totH), lk: totLk, wait: wait, over: people.filter(function (p) { return p.pct >= L.over; }).length, low: people.filter(function (p) { return p.pct < L.under; }).length, pct: people.length && L.quota > 0 ? r4(totH / (people.length * L.quota)) : 0 },
+      units: order, people: people, feed: feed.slice(0, 40).map(function (f) { delete f.at; return f; }),
+      flags: { noDate: noDate, dueToday: dueToday, over24: over24, week55: people.filter(function (p) { return p.wk >= 55; }).map(function (p) { return p.name; }) },
+      sync: { at: str(cfg('tvSyncAt', '')), log: str(cfg('tvSyncLog', '')) } };
+  }
+  function tvSync(d) {
+    tvCheck(d);
+    if (!env.tvSync) return { skipped: 'Máy này không có bộ đồng bộ nguồn.' };
+    var last = str(cfg('tvSyncAt', '')), nowMs = Date.now();
+    if (!d.more && last && nowMs - Date.parse(last) < 50 * 60000) return { skipped: 'Vừa đồng bộ lúc ' + last, at: last };
+    // env.tvSync tự giữ khoá ghi trong lúc ghi và gọi lại hàm này (vẫn trong khoá) để ghi mốc thời gian, kết quả
+    return env.tvSync(function (text) { setCfg('tvSyncAt', new Date(nowMs).toISOString()); setCfg('tvSyncLog', cut(text, 400)); });
+  }
 
   /** Giao cùng một việc cho nhiều người một lượt. Mỗi người một dòng kết quả; người lỗi không làm hỏng người khác. */
   A.assignMany = function (me, d) {
@@ -2344,6 +2419,8 @@ function KPI_createCore(store, env) {
     try {
       var d = req.data || {};
       if (req.action === 'login') return { ok: true, data: login(d) };
+      if (req.action === 'tvBoard') return { ok: true, data: tvBoard(d) }; // màn hình tivi: không đăng nhập, kiểm tra mã trình chiếu
+      if (req.action === 'tvSync') return { ok: true, data: tvSync(d) };
       var me = auth(req.token);
       req._me = me; // để ghi nhật ký sử dụng
       if (!Object.prototype.hasOwnProperty.call(A, req.action)) err('Yêu cầu không hợp lệ.');

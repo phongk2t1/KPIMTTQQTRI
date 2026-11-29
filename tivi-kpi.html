@@ -1,0 +1,365 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>KPI hôm nay – màn hình lãnh đạo</title>
+<!-- Màn hình trình chiếu trên tivi của lãnh đạo. Chỉ đọc số liệu; mở từ menu Dashboard lãnh đạo › Chiếu tivi của phần mềm KPI.
+     Trang giữ "mã trình chiếu" trên trình duyệt của tivi nên tự chạy lâu dài, tự nhờ máy chủ đồng bộ nguồn và lấy số liệu mới mỗi giờ. -->
+<style>
+:root { --bg0: #050b1f; --bg1: #0a1634; --card: rgba(255,255,255,.055); --line: rgba(255,255,255,.1); --ink: #eef3ff; --mut: #93a4c8; --gold: #f5c451; --gold2: #b8862b; --bl: #4f9bff; --cy: #35d6e6; --gn: #3ddc84; --rd: #ff5d6c; --am: #ffb547; --pp: #a78bfa; }
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html { font-size: clamp(9px, .833vw, 34px); } /* 1rem = 16px ở màn 1920; tivi 4K tự to gấp đôi */
+body { height: 100vh; overflow: hidden; color: var(--ink); font-family: -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; background: radial-gradient(120% 90% at 85% 0%, #17306e 0%, transparent 55%), radial-gradient(90% 80% at 0% 100%, #0e3a56 0%, transparent 50%), linear-gradient(160deg, var(--bg1), var(--bg0)); }
+.wrap { height: 100vh; display: grid; grid-template-rows: auto 1fr auto; gap: 1rem; padding: 1.2rem 1.5rem 1rem; }
+.top { display: flex; align-items: center; gap: 1.2rem; }
+.logo { width: 3.6rem; height: 3.6rem; border-radius: 1rem; background: linear-gradient(135deg, #3b8bff, #22d3ee); display: grid; place-items: center; box-shadow: 0 0 2.2rem rgba(59,139,255,.55); }
+.logo svg { width: 2.1rem; height: 2.1rem; fill: #fff; }
+.top h1 { font-size: 2.1rem; font-weight: 900; letter-spacing: .06em; line-height: 1.1; }
+.top h1 span { background: linear-gradient(90deg, #fff, var(--gold)); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.top p { color: var(--mut); font-size: 1.05rem; }
+.top .sp { flex: 1; }
+.pill { border: 1px solid var(--line); background: var(--card); border-radius: 99rem; padding: .5rem 1.2rem; font-size: 1.05rem; color: var(--mut); display: flex; align-items: center; gap: .6rem; }
+.dot { width: .7rem; height: .7rem; border-radius: 50%; background: var(--gn); box-shadow: 0 0 .8rem var(--gn); animation: pulse 2s infinite; }
+@keyframes pulse { 50% { opacity: .35; } }
+.demo { color: var(--am); border-color: rgba(255,181,71,.4); }
+.grid { display: grid; grid-template-columns: 27fr 43fr 30fr; gap: 1.2rem; min-height: 0; }
+.col { display: grid; gap: 1.2rem; min-height: 0; }
+.card { background: var(--card); border: 1px solid var(--line); border-radius: 1.4rem; padding: 1.1rem 1.3rem; backdrop-filter: blur(6px); min-height: 0; overflow: hidden; display: flex; flex-direction: column; }
+.card > h3 { font-size: 1.05rem; letter-spacing: .12em; color: var(--mut); font-weight: 800; text-transform: uppercase; display: flex; align-items: center; gap: .6rem; margin-bottom: .8rem; flex: none; }
+.card > h3 i { width: .5rem; height: 1.2rem; border-radius: .3rem; background: linear-gradient(var(--gold), var(--gold2)); }
+.card > h3 em { margin-left: auto; font-style: normal; font-size: .95rem; letter-spacing: 0; text-transform: none; color: var(--gold); font-weight: 700; }
+/* cột trái: số liệu tháng */
+.kp { display: grid; grid-template-columns: 1fr 1fr; gap: .9rem; }
+.k { border-radius: 1.1rem; padding: .9rem 1rem; background: rgba(255,255,255,.05); border: 1px solid var(--line); }
+.k span { display: block; color: var(--mut); font-size: .95rem; font-weight: 700; }
+.k b { display: block; font-size: 2.5rem; font-weight: 900; line-height: 1.15; letter-spacing: -.01em; }
+.k small { color: var(--mut); font-size: .9rem; }
+.ring { display: flex; align-items: center; gap: 1.2rem; margin-bottom: 1rem; }
+.ring svg { width: 9.5rem; height: 9.5rem; flex: none; }
+.ring .big { font-size: 3.4rem; font-weight: 900; line-height: 1; }
+.ring p { color: var(--mut); font-size: 1rem; margin-top: .3rem; }
+.ub { display: grid; gap: .85rem; }
+.u { display: grid; grid-template-columns: 1fr auto; gap: .2rem .8rem; align-items: baseline; }
+.u b { font-size: 1.15rem; font-weight: 800; } .u span { font-size: 1.15rem; font-weight: 900; }
+.u small { grid-column: 1 / -1; color: var(--mut); font-size: .9rem; }
+.u .tr { grid-column: 1 / -1; height: .75rem; border-radius: .4rem; background: rgba(255,255,255,.08); position: relative; overflow: hidden; }
+.u .tr i { position: absolute; inset: 0 auto 0 0; border-radius: .4rem; transition: width 1.2s ease; }
+.u .tr u { position: absolute; top: -.2rem; bottom: -.2rem; left: 66.6%; width: 2px; background: rgba(255,255,255,.6); }
+/* giữa: bảng vàng hôm nay */
+.lb { position: relative; flex: 1; min-height: 0; }
+.row { position: absolute; left: 0; right: 0; height: var(--rh); display: grid; grid-template-columns: 3.2rem 3.4rem 1fr 6.5rem 6.5rem; align-items: center; gap: .9rem; padding: 0 1rem; border-radius: 1rem; background: rgba(255,255,255,.04); border: 1px solid transparent; transition: transform .9s cubic-bezier(.2,.8,.2,1), background .6s, border-color .6s; }
+.row .rk { font-size: 1.5rem; font-weight: 900; color: var(--mut); text-align: center; }
+.row .av { width: 3rem; height: 3rem; border-radius: 50%; display: grid; place-items: center; font-weight: 900; font-size: 1.1rem; background: linear-gradient(135deg, #2b5fd9, #22b8cf); }
+.row .nm b { display: block; font-size: 1.3rem; font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.row .nm small { display: block; color: var(--mut); font-size: .92rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.row .v { text-align: right; } .row .v b { font-size: 1.6rem; font-weight: 900; } .row .v small { display: block; color: var(--mut); font-size: .8rem; margin-top: -.2rem; }
+.row.t1 { background: linear-gradient(90deg, rgba(245,196,81,.28), rgba(245,196,81,.05)); border-color: rgba(245,196,81,.55); box-shadow: 0 0 2rem rgba(245,196,81,.18); }
+.row.t1 .rk, .row.t1 .v b { color: var(--gold); } .row.t1 .av { background: linear-gradient(135deg, var(--gold), var(--gold2)); color: #2a1c00; }
+.row.t2 { background: linear-gradient(90deg, rgba(200,214,240,.2), rgba(200,214,240,.03)); border-color: rgba(200,214,240,.35); }
+.row.t3 { background: linear-gradient(90deg, rgba(205,127,50,.24), rgba(205,127,50,.03)); border-color: rgba(205,127,50,.4); }
+.row.up { animation: flash 1.6s ease; }
+@keyframes flash { 0% { box-shadow: 0 0 0 0 rgba(61,220,132,.9); background: rgba(61,220,132,.3); } 100% { box-shadow: 0 0 0 1.4rem rgba(61,220,132,0); } }
+.row .plus { color: var(--gn); font-weight: 900; font-size: .95rem; margin-left: .5rem; opacity: 0; transition: opacity .4s; } .row.up .plus { opacity: 1; }
+/* dòng việc cuộn từ dưới lên */
+.feed { flex: 1; min-height: 0; position: relative; overflow: hidden; -webkit-mask-image: linear-gradient(transparent, #000 14%, #000 90%, transparent); mask-image: linear-gradient(transparent, #000 14%, #000 90%, transparent); }
+.feed ul { list-style: none; position: absolute; left: 0; right: 0; bottom: 0; display: flex; flex-direction: column; gap: .6rem; }
+.feed li { display: grid; grid-template-columns: 4.2rem 1fr auto; gap: .8rem; align-items: center; padding: .6rem .9rem; border-radius: .9rem; background: rgba(255,255,255,.045); border-left: .3rem solid var(--bl); animation: rise .9s cubic-bezier(.2,.8,.2,1); font-size: 1.1rem; }
+.feed li time { color: var(--mut); font-weight: 700; font-variant-numeric: tabular-nums; }
+.feed li b { font-weight: 800; } .feed li span { color: #cfdcff; } .feed li small { display: block; color: var(--mut); font-size: .9rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.feed li.ok { border-left-color: var(--gn); } .feed li.gold { border-left-color: var(--gold); }
+.tag { border-radius: 99rem; padding: .15rem .8rem; font-size: .9rem; font-weight: 800; background: rgba(79,155,255,.18); color: #a8ccff; white-space: nowrap; }
+.tag.ok { background: rgba(61,220,132,.18); color: #8ff0bb; } .tag.gold { background: rgba(245,196,81,.2); color: var(--gold); }
+@keyframes rise { from { opacity: 0; transform: translateY(2.4rem); } }
+/* phải: đồng hồ */
+.clock { align-items: center; text-align: center; }
+.clock svg { width: 15.5rem; height: 15.5rem; filter: drop-shadow(0 0 1.6rem rgba(245,196,81,.25)); }
+.clock .tm { font-size: 3.2rem; font-weight: 900; letter-spacing: .04em; font-variant-numeric: tabular-nums; line-height: 1.1; margin-top: .3rem; }
+.clock .tm s { text-decoration: none; color: var(--gold); font-size: 1.8rem; }
+.clock .dt { color: var(--gold); font-size: 1.3rem; font-weight: 800; letter-spacing: .04em; }
+.clock .hi { color: var(--mut); font-size: 1.05rem; margin-top: .2rem; }
+.chart svg { width: 100%; height: 100%; display: block; } .chart text { fill: #c7d4f2; font-size: 15px; font-weight: 700; }
+.tip { flex: 1; display: flex; flex-direction: column; justify-content: center; gap: .5rem; }
+.tip .t { font-size: 1.45rem; font-weight: 800; line-height: 1.3; animation: fade 1s; } .tip .s { color: var(--mut); font-size: 1.05rem; line-height: 1.4; animation: fade 1s; }
+.tip .ic { width: 3rem; height: 3rem; border-radius: .9rem; display: grid; place-items: center; font-size: 1.6rem; font-weight: 900; }
+@keyframes fade { from { opacity: 0; transform: translateY(.6rem); } }
+.dots { display: flex; gap: .4rem; margin-top: .4rem; } .dots i { width: 1.6rem; height: .3rem; border-radius: .2rem; background: rgba(255,255,255,.18); } .dots i.on { background: var(--gold); }
+/* dải cảnh báo */
+.tick { display: flex; align-items: center; gap: 1rem; border: 1px solid rgba(255,93,108,.35); background: linear-gradient(90deg, rgba(255,93,108,.2), rgba(255,181,71,.08)); border-radius: 1.1rem; padding: .65rem 1.2rem; overflow: hidden; }
+.tick b { flex: none; color: #ffd0d5; font-size: 1.05rem; letter-spacing: .1em; font-weight: 900; }
+.tick .mv { flex: 1; overflow: hidden; white-space: nowrap; }
+.tick .mv div { display: inline-block; padding-left: 100%; animation: run 60s linear infinite; font-size: 1.2rem; font-weight: 700; }
+.tick .mv span { margin-right: 4rem; } .tick .mv i { font-style: normal; color: var(--am); margin-right: .6rem; }
+@keyframes run { to { transform: translateX(-100%); } }
+.msg { position: fixed; inset: 0; display: grid; place-items: center; text-align: center; z-index: 9; background: rgba(5,11,31,.92); padding: 2rem; }
+.msg[hidden] { display: none; }
+.msg div { max-width: 46rem; } .msg h2 { font-size: 2.4rem; font-weight: 900; margin-bottom: 1rem; } .msg p { font-size: 1.3rem; color: var(--mut); line-height: 1.5; margin-bottom: 1.4rem; }
+.msg a { display: inline-block; padding: .9rem 2rem; border-radius: 99rem; background: linear-gradient(135deg, #3b8bff, #22d3ee); color: #fff; font-size: 1.3rem; font-weight: 800; text-decoration: none; }
+.empty { position: absolute; inset: 0; display: grid; place-items: center; text-align: center; color: var(--mut); font-size: 1.3rem; padding: 1rem; }
+.dot.off { background: var(--am); box-shadow: 0 0 .8rem var(--am); }
+body.night .wrap { opacity: .42; transition: opacity 2s; } .wrap { transition: opacity 2s; }
+.exit { position: fixed; right: .6rem; bottom: .4rem; z-index: 8; color: rgba(255,255,255,.18); font-size: .85rem; text-decoration: none; } .exit:hover { color: #fff; }
+</style>
+</head>
+<body>
+<div class="msg" id="msg" hidden><div><h2 id="msgT"></h2><p id="msgP"></p><a href="index.html#/chieutivi">Mở phần mềm KPI</a></div></div>
+<a class="exit" href="index.html" title="Về phần mềm KPI">thoát</a>
+<div class="wrap">
+  <header class="top">
+    <div class="logo"><svg viewBox="0 0 24 24"><path d="M4 20V10h3v10H4zm6 0V4h3v16h-3zm6 0v-7h3v7h-3z"/></svg></div>
+    <div><h1>KPI <span>HÔM NAY</span></h1><p>Ủy ban Mặt trận Tổ quốc Việt Nam tỉnh · công việc anh em đang làm, cập nhật từng giờ</p></div>
+    <span class="sp"></span>
+    <span class="pill" id="stt"><i class="dot" id="dot"></i><span id="sttTxt">Đang lấy số liệu…</span></span>
+  </header>
+
+  <main class="grid">
+    <!-- TRÁI: số liệu tháng, đứng yên -->
+    <section class="col" style="grid-template-rows:auto 1fr">
+      <div class="card">
+        <h3><i></i><span id="perName">Tháng</span><em>số liệu cả tháng</em></h3>
+        <div class="ring">
+          <svg viewBox="0 0 120 120"><circle cx="60" cy="60" r="50" fill="none" stroke="rgba(255,255,255,.1)" stroke-width="12"/><circle id="ringArc" cx="60" cy="60" r="50" fill="none" stroke="url(#gr)" stroke-width="12" stroke-linecap="round" stroke-dasharray="314" stroke-dashoffset="314" transform="rotate(-90 60 60)" style="transition:stroke-dashoffset 1.6s ease"/><defs><linearGradient id="gr" x1="0" x2="1"><stop offset="0" stop-color="#35d6e6"/><stop offset="1" stop-color="#3ddc84"/></linearGradient></defs></svg>
+          <div><div class="big"><span id="pctAll">0</span>%</div><p>tổng giờ chuẩn so với định mức<br>của <b style="color:#fff" id="staffN">–</b> cán bộ</p></div>
+        </div>
+        <div class="kp">
+          <div class="k"><span>Công việc</span><b id="kN">–</b><small id="kN2"></small></div>
+          <div class="k"><span>Giờ chuẩn</span><b id="kH">–</b><small id="kH2"></small></div>
+          <div class="k"><span>Đã chấm</span><b style="color:var(--gn)" id="kL">–</b><small id="kL2"></small></div>
+          <div class="k"><span>Quá tải</span><b style="color:var(--rd)" id="kO">–</b><small>người từ 110% định mức</small></div>
+        </div>
+      </div>
+      <div class="card">
+        <h3><i></i>Mức tải các phòng, ban<em>vạch trắng = 100%</em></h3>
+        <div class="ub" id="units"></div>
+      </div>
+    </section>
+
+    <!-- GIỮA: bảng vàng cá nhân + dòng việc -->
+    <section class="col" style="grid-template-rows:58fr 42fr">
+      <div class="card">
+        <h3><i></i><span id="lbTitle">Bảng vàng hôm nay</span><em id="lbSub">ai kê nhiều việc nhất tự chạy lên đầu</em></h3>
+        <div class="lb" id="lb"></div>
+      </div>
+      <div class="card">
+        <h3><i></i>Công việc anh em trong ngày<em id="feedSub"></em></h3>
+        <div class="feed"><ul id="feed"></ul></div>
+      </div>
+    </section>
+
+    <!-- PHẢI: đồng hồ, biểu đồ, gợi ý -->
+    <section class="col" style="grid-template-rows:auto 1fr auto">
+      <div class="card clock">
+        <svg viewBox="0 0 200 200" id="clk"></svg>
+        <div class="tm"><span id="hm">08:15</span><s id="ss">:00</s></div>
+        <div class="dt" id="dt"></div>
+        <div class="hi" id="hi"></div>
+      </div>
+      <div class="card chart">
+        <h3><i></i>Tổng giờ và tổng số việc theo phòng/ban</h3>
+        <div style="flex:1;min-height:0" id="chart"></div>
+      </div>
+      <div class="card" style="min-height:11.5rem">
+        <h3><i></i>Gợi ý cho lãnh đạo</h3>
+        <div class="tip" id="tip"></div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="tick"><b>⚠ CẦN LƯU Ý</b><div class="mv"><div id="tk"></div></div></footer>
+</div>
+
+<script src="assets/config.js"></script>
+<script src="assets/core.js?v=27"></script>
+<script src="assets/api.js?v=7"></script>
+<script>
+/* ===== Màn hình tivi: lấy số liệu thật qua hành động tvBoard (kèm mã trình chiếu), nhờ máy chủ đồng bộ nguồn qua tvSync mỗi giờ ===== */
+var API = window.KPI_API, D = null, PREV = {}, KEY = '', Q = 158.67, lastOk = 0, failing = false;
+var SYNC_MS = 60 * 60000, BOARD_MS = 20 * 60000, SCENE_MS = 45000;
+function $(id) { return document.getElementById(id); }
+function nf(v, d) { return Number(v || 0).toLocaleString('vi-VN', { maximumFractionDigits: d || 0 }); }
+function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+function ini(n) { return String(n).trim().split(/\s+/).slice(-2).map(function (w) { return w[0]; }).join('').toUpperCase(); }
+function fd(iso) { var m = String(iso).match(/^(\d{4})-(\d{2})-(\d{2})/); return m ? m[3] + '/' + m[2] : ''; }
+function hm(d) { return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); }
+function msg(t, p) { $('msgT').textContent = t; $('msgP').textContent = p; $('msg').hidden = false; }
+function colorOf(p, L) { return p >= L.over ? '#ff5d6c' : p >= L.under ? '#3ddc84' : '#4f9bff'; }
+
+/* ----- mã trình chiếu: nhận qua #k=… khi mở từ menu, rồi giữ trên trình duyệt của tivi ----- */
+(function () {
+  var m = location.hash.match(/[#&]k=([^&]+)/);
+  try { if (m) { localStorage.setItem('tv_key', decodeURIComponent(m[1])); history.replaceState(null, '', location.pathname + location.search); } KEY = localStorage.getItem('tv_key') || ''; } catch (e) { KEY = m ? decodeURIComponent(m[1]) : ''; }
+})();
+
+/* ----- cột trái ----- */
+function drawMonth() {
+  var M = D.month, L = D.load;
+  $('perName').textContent = D.period.name; $('staffN').textContent = M.staff;
+  $('kN').textContent = nf(M.n); $('kN2').textContent = nf(M.staff ? M.n / M.staff : 0, 1) + ' việc mỗi người';
+  $('kH').textContent = nf(M.h); $('kH2').textContent = nf(M.staff ? M.h / M.staff : 0) + ' giờ mỗi người';
+  $('kL').textContent = M.n ? Math.round(M.lk / M.n * 100) + '%' : '–'; $('kL2').textContent = 'còn ' + nf(M.wait) + ' việc chờ chấm';
+  $('kO').textContent = M.over;
+  $('pctAll').textContent = Math.round(M.pct * 100); $('ringArc').style.strokeDashoffset = 314 * (1 - Math.min(1, M.pct));
+  var us = D.units.slice().sort(function (a, b) { return b.pct - a.pct; });
+  $('units').innerHTML = us.map(function (u) { var c = colorOf(u.pct, L); return '<div class="u"><b>' + esc(u.name) + '</b><span style="color:' + c + '">' + Math.round(u.pct * 100) + '%</span><div class="tr"><i style="width:' + Math.min(100, u.pct / 1.5 * 100) + '%;background:linear-gradient(90deg,' + c + '88,' + c + ')"></i><u></u></div><small>' + u.people + ' cán bộ · ' + nf(u.h) + ' giờ · ' + nf(u.n) + ' việc' + (u.dn ? ' · hôm nay ' + u.dn + ' việc' : '') + '</small></div>'; }).join('');
+}
+
+/* ----- bảng vàng: luân phiên toàn cơ quan → từng ban → cả tháng; hàng tự đổi chỗ ----- */
+var ROWS = {}, sceneI = 0;
+function scenes() {
+  var dayName = D.day === D.today ? 'hôm nay' : 'ngày ' + fd(D.day), out = [], byDay = function (a, b) { return b.dn - a.dn || b.dh - a.dh; };
+  out.push({ title: 'Bảng vàng ' + dayName, sub: 'toàn cơ quan · ai kê nhiều việc nhất tự chạy lên đầu', list: D.people.filter(function (p) { return p.dn > 0; }).sort(byDay), day: 1 });
+  D.units.forEach(function (u) { var l = D.people.filter(function (p) { return p.dept === u.id && p.dn > 0; }).sort(byDay); if (l.length) out.push({ title: 'Bảng vàng ' + dayName, sub: u.name, list: l, day: 1 }); });
+  out.push({ title: 'Bảng vàng ' + D.period.name.toLowerCase(), sub: 'toàn cơ quan · theo tổng giờ chuẩn cả tháng', list: D.people.filter(function (p) { return p.mn > 0; }).sort(function (a, b) { return b.mh - a.mh; }), day: 0 });
+  return out;
+}
+function drawBoard() {
+  var sc = scenes(), s = sc[sceneI % sc.length], box = $('lb'), list = s.list.slice(0, 8), H = box.clientHeight, gap = H * 0.018, rh = (H - gap * 7) / 8, keep = {};
+  $('lbTitle').textContent = s.title; $('lbSub').textContent = s.sub;
+  box.style.setProperty('--rh', rh + 'px');
+  var em = box.querySelector('.empty'); if (em) em.remove();
+  if (!list.length) { var e = document.createElement('div'); e.className = 'empty'; e.textContent = s.day ? 'Hôm nay chưa có việc nào được kê. Việc đầu tiên trong ngày sẽ hiện ở đây.' : 'Tháng này chưa có việc nào được kê.'; box.appendChild(e); }
+  list.forEach(function (p, i) {
+    var el = ROWS[p.id], up = s.day && PREV[p.id] != null && p.dn > PREV[p.id];
+    if (!el) { el = ROWS[p.id] = document.createElement('div'); el.className = 'row'; el.style.transform = 'translateY(' + (H + 40) + 'px)'; box.appendChild(el); }
+    el.innerHTML = '<span class="rk">' + (i + 1) + '</span><span class="av">' + esc(ini(p.name)) + '</span><span class="nm"><b>' + esc(p.name) + (up ? '<span class="plus">▲ +' + (p.dn - PREV[p.id]) + ' việc</span>' : '') + '</b><small>' + esc(p.deptName) + '</small></span>' +
+      (s.day ? '<span class="v"><b>' + p.dn + '</b><small>việc trong ngày</small></span><span class="v"><b>' + nf(p.dh, 1) + '</b><small>giờ chuẩn</small></span>' : '<span class="v"><b>' + nf(p.mh) + '</b><small>giờ cả tháng</small></span><span class="v"><b>' + p.mn + '</b><small>việc</small></span>');
+    el.className = 'row' + (i < 3 ? ' t' + (i + 1) : '') + (up ? ' up' : '');
+    keep[p.id] = 1;
+    requestAnimationFrame(function () { el.style.transform = 'translateY(' + (i * (rh + gap)) + 'px)'; });
+  });
+  Object.keys(ROWS).forEach(function (id) { if (!keep[id]) { ROWS[id].remove(); delete ROWS[id]; } });
+}
+
+/* ----- dòng việc trong ngày: cuộn từ dưới lên, hết thì quay vòng ----- */
+var feedI = 0;
+function pushFeed() {
+  var F = D ? D.feed : []; if (!F.length) { $('feed').innerHTML = ''; return; }
+  var f = F[(F.length - 1 - (feedI++ % F.length))], li = document.createElement('li'), kind = f.full ? 'ok' : f.lk ? 'gold' : '';
+  li.className = kind;
+  li.innerHTML = '<time>' + esc(f.t || '') + '</time><div><b>' + esc(f.who) + '</b> <span>· ' + esc(f.dept) + '</span><small>' + esc(f.name) + '</small></div><span class="tag ' + kind + '">' + (f.full ? 'đạt 100%' : f.lk ? 'đã chấm' : nf(f.h, 1) + ' giờ') + '</span>';
+  var ul = $('feed'); ul.appendChild(li); while (ul.children.length > 7) ul.removeChild(ul.firstChild);
+}
+
+/* ----- đồng hồ ----- */
+function buildClock() {
+  var s = '<defs><radialGradient id="cf" cx=".5" cy=".4"><stop offset="0" stop-color="#1b2f66"/><stop offset="1" stop-color="#081230"/></radialGradient><linearGradient id="cg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffe7a3"/><stop offset=".5" stop-color="#f5c451"/><stop offset="1" stop-color="#9c6f1c"/></linearGradient></defs><circle cx="100" cy="100" r="96" fill="url(#cg)"/><circle cx="100" cy="100" r="90" fill="url(#cf)"/>';
+  for (var i = 0; i < 60; i++) { var a = i * 6 * Math.PI / 180, big = i % 5 === 0, r1 = big ? 74 : 80, x1 = 100 + Math.sin(a) * r1, y1 = 100 - Math.cos(a) * r1, x2 = 100 + Math.sin(a) * 84, y2 = 100 - Math.cos(a) * 84; s += '<line x1="' + x1 + '" y1="' + y1 + '" x2="' + x2 + '" y2="' + y2 + '" stroke="' + (big ? '#f5c451' : 'rgba(255,255,255,.35)') + '" stroke-width="' + (big ? 2.6 : 1) + '" stroke-linecap="round"/>'; }
+  [12, 3, 6, 9].forEach(function (n, k) { var a = k * 90 * Math.PI / 180; s += '<text x="' + (100 + Math.sin(a) * 62) + '" y="' + (100 - Math.cos(a) * 62 + 6) + '" text-anchor="middle" fill="#ffe7a3" font-size="16" font-weight="800" font-family="Georgia,serif">' + n + '</text>'; });
+  s += '<g id="hh"><rect x="97.2" y="48" width="5.6" height="58" rx="2.8" fill="#fff"/></g><g id="mh"><rect x="98.2" y="26" width="3.6" height="80" rx="1.8" fill="#dfe8ff"/></g><g id="sh"><rect x="99.4" y="20" width="1.2" height="96" fill="#ff5d6c"/><circle cx="100" cy="100" r="3.2" fill="#ff5d6c"/></g><circle cx="100" cy="100" r="5.6" fill="url(#cg)"/>';
+  $('clk').innerHTML = s;
+}
+var DOW = ['Chủ nhật', 'Thứ Hai', 'Thứ Ba', 'Thứ Tư', 'Thứ Năm', 'Thứ Sáu', 'Thứ Bảy'], lastMin = -1;
+function tick() {
+  var d = new Date(), h = d.getHours(), m = d.getMinutes(), s = d.getSeconds() + d.getMilliseconds() / 1000;
+  $('sh').setAttribute('transform', 'rotate(' + s * 6 + ' 100 100)'); $('mh').setAttribute('transform', 'rotate(' + (m * 6 + s / 10) + ' 100 100)'); $('hh').setAttribute('transform', 'rotate(' + ((h % 12) * 30 + m / 2) + ' 100 100)');
+  $('hm').textContent = hm(d); $('ss').textContent = ':' + String(Math.floor(s)).padStart(2, '0');
+  if (m !== lastMin) {
+    lastMin = m;
+    $('dt').textContent = DOW[d.getDay()] + ', ngày ' + d.getDate() + ' tháng ' + (d.getMonth() + 1) + ' năm ' + d.getFullYear();
+    $('hi').textContent = h < 11 ? 'Chúc các đồng chí một buổi sáng làm việc hiệu quả' : h < 14 ? 'Giờ nghỉ trưa – giữ sức cho buổi chiều' : h < 18 ? 'Chúc các đồng chí buổi chiều nhiều kết quả' : 'Hết giờ làm việc – cảm ơn các đồng chí';
+    document.body.classList.toggle('night', h >= 19 || h < 6); // ngoài giờ: giảm sáng
+    status();
+    if (h === 3 && m === 30) location.reload(); // mỗi đêm tự tải lại trang để nhận bản mới
+  }
+  requestAnimationFrame(tick);
+}
+function status() {
+  if (!lastOk) return;
+  var left = Math.max(0, Math.round((lastOk + BOARD_MS - Date.now()) / 60000)), sy = D && D.sync && D.sync.at ? new Date(D.sync.at) : null;
+  $('dot').className = 'dot' + (failing ? ' off' : '');
+  $('sttTxt').innerHTML = (failing ? 'Mất kết nối – đang giữ số liệu lúc ' : 'Số liệu lúc ') + '<b style="color:#fff">' + hm(new Date(lastOk)) + '</b>' + (sy && !isNaN(sy) ? ' · nguồn đồng bộ lúc <b style="color:#fff">' + hm(sy) + '</b>' : '') + ' · làm mới sau <b style="color:#fff">' + left + '</b> phút';
+}
+
+/* ----- biểu đồ cột đôi theo phòng/ban ----- */
+function drawChart() {
+  var U = D.units, W = 560, H = 300, L = 46, R = 46, T = 26, B = 46, pw = W - L - R, ph = H - T - B;
+  var nice = function (v) { var st = v <= 10 ? 2 : v <= 50 ? 10 : v <= 100 ? 20 : v <= 500 ? 100 : v <= 1000 ? 200 : v <= 5000 ? 500 : 1000; return Math.max(st * 4, Math.ceil(v * 1.12 / (st * 4)) * st * 4); };
+  var hmx = nice(Math.max.apply(null, U.map(function (u) { return u.h; }).concat([1]))), nmx = nice(Math.max.apply(null, U.map(function (u) { return u.n; }).concat([1]))), slot = pw / Math.max(1, U.length), bw = Math.min(30, slot * .28), s = '', lh = '', ln = '', dots = '';
+  for (var i = 0; i <= 4; i++) { var y = T + ph - i / 4 * ph; s += '<line x1="' + L + '" x2="' + (W - R) + '" y1="' + y + '" y2="' + y + '" stroke="rgba(255,255,255,.1)"/><text x="' + (L - 8) + '" y="' + (y + 5) + '" text-anchor="end" style="fill:#f5c451">' + nf(hmx * i / 4) + '</text><text x="' + (W - R + 8) + '" y="' + (y + 5) + '" style="fill:#35d6e6">' + nf(nmx * i / 4) + '</text>'; }
+  U.forEach(function (u, k) {
+    var cx = L + slot * (k + .5), yh = T + ph - u.h / hmx * ph, yn = T + ph - u.n / nmx * ph, nm = u.name.replace(/^Ban /, '').split(',')[0];
+    s += '<rect x="' + (cx - bw - 3) + '" y="' + yh + '" width="' + bw + '" height="' + (T + ph - yh) + '" rx="5" fill="url(#bh)"/><rect x="' + (cx + 3) + '" y="' + yn + '" width="' + bw + '" height="' + (T + ph - yn) + '" rx="5" fill="url(#bn)"/>' +
+      '<text x="' + (cx - bw / 2 - 3) + '" y="' + (yh - 8) + '" text-anchor="middle" style="fill:#ffe7a3;font-size:14px">' + nf(u.h) + '</text><text x="' + (cx + bw / 2 + 3) + '" y="' + (yn - 8) + '" text-anchor="middle" style="fill:#aef3fa;font-size:14px">' + nf(u.n) + '</text><text x="' + cx + '" y="' + (H - 16) + '" text-anchor="middle">' + esc(nm) + '</text>';
+    lh += (k ? ' L' : 'M') + (cx - bw / 2 - 3) + ' ' + yh; ln += (k ? ' L' : 'M') + (cx + bw / 2 + 3) + ' ' + yn;
+    dots += '<circle cx="' + (cx - bw / 2 - 3) + '" cy="' + yh + '" r="4" fill="#050b1f" stroke="#f5c451" stroke-width="2.5"/><circle cx="' + (cx + bw / 2 + 3) + '" cy="' + yn + '" r="4" fill="#050b1f" stroke="#35d6e6" stroke-width="2.5"/>';
+  });
+  var ah = U.reduce(function (a, u) { return a + u.h; }, 0) / Math.max(1, U.length), an = U.reduce(function (a, u) { return a + u.n; }, 0) / Math.max(1, U.length), yah = T + ph - ah / hmx * ph, yan = T + ph - an / nmx * ph;
+  $('chart').innerHTML = '<svg viewBox="0 0 ' + W + ' ' + H + '" preserveAspectRatio="xMidYMid meet"><defs><linearGradient id="bh" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffe08a"/><stop offset="1" stop-color="#b8862b"/></linearGradient><linearGradient id="bn" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#6ee7f2"/><stop offset="1" stop-color="#1877a8"/></linearGradient></defs>' +
+    '<text x="' + L + '" y="16" text-anchor="end" style="fill:#f5c451">Giờ</text><text x="' + (W - R) + '" y="16" style="fill:#35d6e6">Việc</text>' + s +
+    '<line x1="' + L + '" x2="' + (W - R) + '" y1="' + yah + '" y2="' + yah + '" stroke="#f5c451" stroke-dasharray="8 6" opacity=".8"/><line x1="' + L + '" x2="' + (W - R) + '" y1="' + yan + '" y2="' + yan + '" stroke="#35d6e6" stroke-dasharray="8 6" opacity=".8"/>' +
+    (U.length > 1 ? '<path d="' + lh + '" fill="none" stroke="#f5c451" stroke-width="2.5"/><path d="' + ln + '" fill="none" stroke="#35d6e6" stroke-width="2.5"/>' : '') + dots + '</svg>';
+}
+
+/* ----- gợi ý cho lãnh đạo: tính từ số liệu, luân phiên ----- */
+var tipI = 0;
+function tips() {
+  var T = [], M = D.month, L = D.load, F = D.flags, dayName = D.day === D.today ? 'hôm nay' : 'ngày ' + fd(D.day);
+  var star = D.people.filter(function (p) { return p.dn > 0; }).sort(function (a, b) { return b.dn - a.dn || b.dh - a.dh; })[0];
+  if (star) T.push(['★', 'rgba(245,196,81,.2)', 'var(--gold)', 'Ngôi sao trong ngày', star.name + ' dẫn đầu ' + dayName + ' với ' + star.dn + ' việc', star.deptName + ' · ' + nf(star.dh, 1) + ' giờ chuẩn. Một lời ghi nhận ngay có tác dụng hơn mọi bảng tổng kết cuối tháng.']);
+  var ud = D.units.filter(function (u) { return u.dn > 0; }).sort(function (a, b) { return b.dn - a.dn; })[0];
+  if (ud) T.push(['➜', 'rgba(53,214,230,.2)', 'var(--cy)', 'Ban dẫn đầu trong ngày', ud.name + ': ' + ud.dn + ' việc, ' + nf(ud.dh) + ' giờ', 'Tính trên các việc anh em ghi ngày thực hiện là ' + dayName + '.']);
+  var hi = D.units.filter(function (u) { return u.pct >= L.over; }).sort(function (a, b) { return b.pct - a.pct; })[0], lo = D.units.slice().sort(function (a, b) { return a.pct - b.pct; })[0];
+  if (hi) T.push(['!', 'rgba(255,93,108,.2)', 'var(--rd)', 'Cần san tải', hi.name + ' đang ở ' + Math.round(hi.pct * 100) + '% định mức giờ', lo && lo.id !== hi.id ? lo.name + ' mới ' + Math.round(lo.pct * 100) + '%. Có thể điều phối bớt việc sang.' : 'Nên xem lại phân công trong đơn vị.']);
+  if (M.wait) T.push(['✓', 'rgba(61,220,132,.2)', 'var(--gn)', 'Việc chờ chấm', nf(M.wait) + ' việc đang chờ người phụ trách chấm', 'Đã chấm ' + (M.n ? Math.round(M.lk / M.n * 100) : 0) + '% việc của tháng. Chấm sớm thì anh em thấy kết quả sớm.']);
+  if (F.week55.length) T.push(['♥', 'rgba(167,139,250,.22)', 'var(--pp)', 'Sức khoẻ anh em', F.week55.length + ' đồng chí vượt 55 giờ trong tuần này', F.week55.slice(0, 4).join(', ') + (F.week55.length > 4 ? '…' : '') + '. Làm quá giờ kéo dài là rủi ro sức khoẻ.']);
+  var now = new Date(D.today + 'T00:00:00'), dl = new Date(now.getFullYear(), 11, 15), days = Math.round((dl - now) / 864e5);
+  if (days >= 0 && days <= 45) T.push(['◷', 'rgba(79,155,255,.2)', 'var(--bl)', 'Mốc thời gian', 'Còn ' + days + ' ngày đến hạn xếp loại năm (15/12)', 'Nên chấm xong các việc còn chờ trước ngày 10/12.']);
+  if (M.low) T.push(['↓', 'rgba(79,155,255,.2)', 'var(--bl)', 'Còn dư địa', M.low + ' cán bộ mới dưới 50% định mức giờ tháng', 'Có thể chưa kê đủ, hoặc còn nhận thêm được việc.']);
+  if (!T.length) T.push(['✓', 'rgba(61,220,132,.2)', 'var(--gn)', 'Tình hình chung', 'Chưa có điểm nào cần lưu ý', 'Số liệu sẽ tự cập nhật mỗi giờ.']);
+  return T;
+}
+function drawTip() {
+  var T = tips(), t = T[tipI % T.length];
+  $('tip').innerHTML = '<div style="display:flex;gap:1rem;align-items:center"><span class="ic" style="background:' + t[1] + ';color:' + t[2] + '">' + t[0] + '</span><div><div class="s" style="color:' + t[2] + ';font-weight:800;letter-spacing:.08em;text-transform:uppercase;font-size:.9rem">' + t[3] + '</div><div class="t">' + esc(t[4]) + '</div></div></div><div class="s">' + esc(t[5]) + '</div><div class="dots">' + T.map(function (_, i) { return '<i class="' + (i === tipI % T.length ? 'on' : '') + '"></i>'; }).join('') + '</div>';
+  tipI++;
+}
+function drawTicker() {
+  var F = D.flags, M = D.month, L = D.load, A = [];
+  if (F.over24) A.push(F.over24 + ' trường hợp kê quá 24 giờ trong một ngày, cần xem lại');
+  if (F.week55.length) A.push(F.week55.length + ' đồng chí vượt 55 giờ trong tuần này');
+  D.units.forEach(function (u) { if (u.pct >= L.over) A.push(u.name + ' vượt ' + Math.round(L.over * 100) + '% định mức giờ tháng (' + Math.round(u.pct * 100) + '%)'); });
+  if (F.dueToday) A.push(F.dueToday + ' việc đến hạn hôm nay chưa hoàn thành');
+  if (M.wait) A.push(nf(M.wait) + ' việc chờ người phụ trách chấm');
+  if (F.noDate) A.push(F.noDate + ' dòng kê khai trong tháng chưa ghi ngày thực hiện');
+  if (M.over) A.push(M.over + ' cán bộ từ ' + Math.round(L.over * 100) + '% định mức giờ tháng');
+  if (!A.length) A.push('Chưa có cảnh báo nào trong kỳ');
+  var html = A.concat(A).map(function (a) { return '<span><i>●</i>' + esc(a) + '</span>'; }).join('');
+  if ($('tk').dataset.h !== html) { $('tk').dataset.h = html; $('tk').innerHTML = html; }
+}
+
+/* ----- lấy số liệu và đồng bộ nguồn ----- */
+function draw() { Q = D.load.quota; drawMonth(); drawChart(); drawTicker(); drawBoard(); $('feedSub').textContent = (D.day === D.today ? 'hôm nay' : 'ngày ' + fd(D.day) + ' (gần nhất có việc)') + ' · ' + D.feed.length + ' việc · cuộn từ dưới lên'; status(); }
+async function loadBoard() {
+  try {
+    var d = await API.call('tvBoard', { key: KEY });
+    if (D) D.people.forEach(function (p) { PREV[p.id] = p.dn; });
+    D = d; lastOk = Date.now(); failing = false; $('msg').hidden = true; draw();
+  } catch (e) {
+    if (/Mã trình chiếu/.test(e.message || '')) { try { localStorage.removeItem('tv_key'); } catch (x) { /* bỏ qua */ } return msg('Mã trình chiếu không còn đúng', 'Hãy mở lại từ phần mềm KPI: Dashboard lãnh đạo › Chiếu tivi.'); }
+    failing = true; if (!D) msg('Chưa lấy được số liệu', (e.message || 'Không kết nối được máy chủ.') + ' Trang sẽ tự thử lại sau một phút.'); status();
+    setTimeout(loadBoard, 60000);
+  }
+}
+async function syncSources() {
+  try {
+    for (var i = 0; i < 20; i++) { // mỗi lượt máy chủ chỉ ghi vài phiếu để không cản người dùng; còn thì gọi tiếp
+      var r = await API.call('tvSync', { key: KEY, more: i > 0 });
+      if (!r || r.skipped || !(r.remain > 0)) break;
+      await new Promise(function (ok) { setTimeout(ok, 15000); });
+    }
+  } catch (e) { /* đồng bộ hỏng thì vẫn hiển thị số liệu đang có */ }
+  loadBoard();
+}
+if (!KEY) msg('Màn hình này cần mở từ phần mềm KPI', 'Đăng nhập bằng tài khoản được phân quyền, vào Dashboard lãnh đạo › Chiếu tivi. Sau lần đầu, tivi tự chạy và tự cập nhật mỗi giờ.');
+else {
+  buildClock(); tick(); loadBoard().then(syncSources);
+  setInterval(syncSources, SYNC_MS); setInterval(loadBoard, BOARD_MS);
+  setInterval(function () { if (D) pushFeed(); }, 4200);
+  setInterval(function () { if (D) drawTip(); }, 9000); setTimeout(function () { if (D) drawTip(); }, 2500);
+  setInterval(function () { if (D) { sceneI++; drawBoard(); } }, SCENE_MS);
+  window.addEventListener('resize', function () { if (D) drawBoard(); });
+  document.addEventListener('click', function (e) { if (!e.target.closest('a') && document.documentElement.requestFullscreen && !document.fullscreenElement) document.documentElement.requestFullscreen().catch(function () { /* tivi không cho thì thôi */ }); });
+}
+</script>
+</body>
+</html>

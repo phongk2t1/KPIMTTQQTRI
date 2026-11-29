@@ -138,7 +138,7 @@
   function navOpen() { try { return JSON.parse(localStorage.getItem('kpi_nav') || '{}') || {}; } catch (e) { return {}; } }
   function navItems() {
     var u = S.user, items = [['tongquan', 'Tổng quan']];
-    if (S.hasReports || u.isAdmin) items.push(['ldtong', 'Toàn cơ quan'], ['ldcanbo', 'Khối lượng theo cán bộ'], ['ldhoso', 'Hồ sơ cán bộ'], ['kpild', 'KPI lãnh đạo (8 công cụ)']); // nhóm DASHBOARD LÃNH ĐẠO; mục cuối mở trang riêng kpi-lanh-dao.html
+    if (S.hasReports || u.isAdmin) items.push(['ldtong', 'Toàn cơ quan'], ['ldcanbo', 'Khối lượng theo cán bộ'], ['ldhoso', 'Hồ sơ cán bộ'], ['kpild', 'KPI lãnh đạo (8 công cụ)']); // nhóm DASHBOARD LÃNH ĐẠO; mục cuối hiện trang kpi-lanh-dao.html trong khung
     if (u.selfEval) items.push(['tudanhgia', 'Tự đánh giá']);
     if (S.canAssign) items.push(['giaoviec', 'Giao việc']);
     if (S.hasReports) items.push(['duyet', 'Đánh giá cấp dưới']);
@@ -256,7 +256,7 @@
     if (f) f.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
   }
 
-  var TITLES = { tongquan: 'Tổng quan', tudanhgia: 'Phiếu tự đánh giá', phieu: 'Phiếu đánh giá', duyet: 'Đánh giá cấp dưới', baocao: 'KPI tổng hợp', xeploai: 'Xếp loại chất lượng', pp2: 'Tự đánh giá (PP2)', pp2duyet: 'Đánh giá cấp dưới (PP2)', pp2phieu: 'Phiếu đánh giá (PP2)', ldtong: 'Dashboard lãnh đạo', ldcanbo: 'Dashboard lãnh đạo', ldhoso: 'Dashboard lãnh đạo', giaoviec: 'Giao việc và theo dõi tiến độ', quantri: 'Quản trị hệ thống', tieuchi: 'Bảng tiêu chí chấm điểm', matkhau: 'Đổi mật khẩu' };
+  var TITLES = { tongquan: 'Tổng quan', tudanhgia: 'Phiếu tự đánh giá', phieu: 'Phiếu đánh giá', duyet: 'Đánh giá cấp dưới', baocao: 'KPI tổng hợp', xeploai: 'Xếp loại chất lượng', pp2: 'Tự đánh giá (PP2)', pp2duyet: 'Đánh giá cấp dưới (PP2)', pp2phieu: 'Phiếu đánh giá (PP2)', ldtong: 'Dashboard lãnh đạo', ldcanbo: 'Dashboard lãnh đạo', ldhoso: 'Dashboard lãnh đạo', kpild: 'KPI lãnh đạo', giaoviec: 'Giao việc và theo dõi tiến độ', quantri: 'Quản trị hệ thống', tieuchi: 'Bảng tiêu chí chấm điểm', matkhau: 'Đổi mật khẩu' };
   var renderSeq = 0;
   async function render() {
     modal.innerHTML = '';
@@ -266,7 +266,6 @@
     var allowed = navItems().map(function (n) { return n[0]; }).concat(S.hasReports || S.user.isAdmin || S.canAssign ? ['phieu'] : []).concat(S.hasReports || S.user.isAdmin ? ['pp2phieu'] : []);
     if (S.user.mustChange) route = 'matkhau';
     else if (allowed.indexOf(route) < 0) route = 'tongquan';
-    if (route === 'kpild') { location.replace('kpi-lanh-dao.html' + location.search); return; } // trang riêng “KPI lãnh đạo”, chỉ đọc số liệu
     var seq = ++renderSeq;
     S.pp2 = route.indexOf('pp2') === 0; // PP2 dùng chung phiếu, dữ liệu và mọi chức năng với PP1, chỉ khác cách trình bày bảng và cách chấm
     var view = shell(route, TITLES[route], ['tongquan', 'tudanhgia', 'phieu', 'duyet', 'baocao', 'xeploai', 'giaoviec', 'pp2', 'pp2duyet', 'pp2phieu', 'ldtong', 'ldcanbo', 'ldhoso'].indexOf(route) >= 0);
@@ -288,6 +287,7 @@
         setEval(d2);
         return;
       }
+      else if (route === 'kpild') html = '<iframe src="kpi-lanh-dao.html' + (location.search ? location.search + '&' : '?') + 'khung=1" title="KPI lãnh đạo – 8 công cụ" style="display:block;width:100%;height:calc(100vh - 96px);min-height:560px;border:0;border-radius:16px;background:#eef4fd"></iframe>'; // trang riêng kpi-lanh-dao.html hiện ngay trong khung phần mềm
       else if (route === 'ldtong') html = ldOrgHtml(await ldData());
       else if (route === 'ldcanbo') html = ldStaffHtml(await ldData());
       else if (route === 'ldhoso') { var ld3 = await Promise.all([ldData(), ldProfile(arg)]); html = ldProfileHtml(ld3[0], ld3[1]); }

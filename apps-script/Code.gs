@@ -467,24 +467,27 @@ function upgradeSheets() {
 
 /* ---------- Cập nhật KPI từ các bảng kê khai của đơn vị (Quản trị › Cập nhật KPI từ link) ----------
  * o.sources: danh sách nguồn quản trị khai trong phần mềm, mỗi nguồn = { unit, book (mã bảng tính), tab (tên trang của cán bộ), userId (CCCD) }.
- * Mỗi lượt gọi xử lý một đoạn nguồn bắt đầu từ o.from và trả về next để trình duyệt gọi tiếp; o.write = false thì chỉ rà soát, không ghi.
+ * Mỗi lượt gọi xử lý một đoạn nguồn bắt đầu từ o.from và trả về next để trình duyệt gọi tiếp.
+ * o.mode: 'check' rà soát cập nhật (không ghi) · 'write' cập nhật · 'delcheck' rà soát xoá theo link (không ghi) · 'del' xoá theo link.
  * Quy tắc: mỗi dòng vào đúng kỳ tháng theo ngày; dòng không ngày hoặc kỳ đã khoá thì bỏ qua; việc mới thì thêm; việc đổi mã, số lượng, ngày
  * hoặc điểm chấm thì ghi lại; việc đã có minh chứng, phản hồi hoặc do cấp trên giao thì giữ nguyên; dòng chỉ có ở phần mềm thì GIỮ, không xoá.
+ * Xoá theo link (chỉ khi quản trị bấm riêng): trong những kỳ tháng mà trang nguồn của cán bộ có dòng, việc nào ở phần mềm không còn trên link thì xoá;
+ * giữ lại việc có minh chứng, phản hồi, việc do cấp trên giao, và việc vẫn còn trên link dưới dạng dòng không ngày. Kỳ đã khoá và trang đọc lỗi không bị đụng tới.
  * Đọc nguồn không giữ khoá; chỉ giữ khoá trong lúc ghi để người đang dùng phần mềm không phải chờ lâu. */
 var KPI_LINK = { readMs: 12000, maxTabs: 12, maxPlans: 12 }; // mỗi lượt: đọc tối đa 12 giây / 12 trang, ghi tối đa khoảng 12 phiếu để không giữ khoá lâu
 function KPI_linkSync_(ss, o) {
-  var all = o.sources || [], from = Math.max(0, Number(o.from) || 0), write = !!o.write, t0 = Date.now();
+  var all = o.sources || [], from = Math.max(0, Number(o.from) || 0), mode = o.mode || 'check', delMode = mode === 'del' || mode === 'delcheck', write = mode === 'write' || mode === 'del', t0 = Date.now();
   var HL = { 'Hoàn thành 100%': 1, 'Hoàn thành từ 80% đến dưới 100%': 0.8, 'Hoàn thành từ 60% đến dưới 80%': 0.5, 'Hoàn thành dưới 60%': 0 },
     QL = { 'Đạt yêu cầu': 1, 'Sai sót cơ bản': 0.8, 'Sai sót nghiêm trọng': 0.5, 'Sản phẩm không sử dụng được': 0 },
     TL = { 'Đúng hoặc trước thời hạn': 1, 'Chậm dưới 01 ngày': 0.8, 'Chậm từ 01 đến dưới 02 ngày': 0.5, 'Chậm từ 02 ngày trở lên': 0 };
   var num = function (v) { var x = parseFloat(String(v).replace(',', '.')); return isFinite(x) ? x : 0; }, pad = function (v) { v = String(v).trim(); return /^\d{9,11}$/.test(v) ? ('000' + v).slice(-12) : v; };
-  var PER = {}, snap = makeSheetStore_(ss);
-  snap.all('Periods').forEach(function (p) { var m = String(p.startDate).match(/^(\d{4})-(\d{2})/); if (m && String(p.type) === 'thang' && String(p.status) !== 'khoa') PER[m[1] + '-' + m[2]] = String(p.id); });
+  var PER = {}, PNAME = {}, snap = makeSheetStore_(ss), nz = function (v) { return String(v).replace(/\s+/g, ' ').trim().toLowerCase(); };
+  snap.all('Periods').forEach(function (p) { PNAME[String(p.id)] = String(p.name); var m = String(p.startDate).match(/^(\d{4})-(\d{2})/); if (m && String(p.type) === 'thang' && String(p.status) !== 'khoa') PER[m[1] + '-' + m[2]] = String(p.id); });
   var mapped = {}; all.forEach(function (s) { (mapped[s.book] || (mapped[s.book] = {}))[s.tab] = 1; });
   /* 1. Đọc các trang nguồn của đoạn này (không giữ khoá) */
   var books = {}, DATA = [], unmapped = [], i = from;
   for (; i < all.length && (i === from || (Date.now() - t0 < KPI_LINK.readMs && i - from < KPI_LINK.maxTabs)); i++) {
-    var s = all[i], d = { i: i, id: pad(s.userId), unit: s.unit, tab: s.tab, groups: {}, rows: 0, add: 0, upd: 0, same: 0, noDate: 0, badCode: 0, kept: 0, err: '' };
+    var s = all[i], d = { i: i, id: pad(s.userId), unit: s.unit, tab: s.tab, groups: {}, extra: [], list: [], rows: 0, add: 0, upd: 0, same: 0, noDate: 0, badCode: 0, kept: 0, del: 0, delScored: 0, keepLink: 0, keepOther: 0, err: '' };
     DATA.push(d);
     try {
       var book = books[s.book];
@@ -505,8 +508,9 @@ function KPI_linkSync_(ss, o) {
         var v = String(r[2] || '').trim(), m = v.match(/(\d{1,2})\/(\d{1,2})\/(\d{4})/), mk = '', iso = '';
         if (m) { iso = m[3] + '-' + ('0' + m[2]).slice(-2) + '-' + ('0' + m[1]).slice(-2); mk = m[3] + '-' + ('0' + m[2]).slice(-2); }
         else { var m2 = v.match(/T\s*(\d{1,2})\s*\/\s*(\d{4})/i); if (m2) mk = m2[2] + '-' + ('0' + m2[1]).slice(-2); }
-        var pid = mk ? PER[mk] : null; if (!pid) { d.noDate++; return; }
-        var name = String(r[1]).trim().replace(/\s*\n\s*/g, ' '), k = pid + '|' + name + '|' + iso; seen[k] = (seen[k] || 0) + 1; if (seen[k] > 1) name += ' (' + seen[k] + ')';
+        var name = String(r[1]).trim().replace(/\s*\n\s*/g, ' '), pid = mk ? PER[mk] : null;
+        if (!pid) { d.noDate++; d.extra.push(name); return; }
+        var k = pid + '|' + name + '|' + iso; seen[k] = (seen[k] || 0) + 1; if (seen[k] > 1) name += ' (' + seen[k] + ')';
         var code = String(r[6] || '').trim(), qty = num(r[10]), x = { name: name, workDate: iso, code: code, qty: qty || '' };
         if (!code) { x.type = String(r[3] || '').trim(); x.purpose = String(r[4] || '').trim(); }
         if (r[13] && r[14] && r[15] && (r[13] in HL) && (r[14] in QL) && (r[15] in TL)) { x.h = HL[r[13]]; x.q = QL[r[14]]; x.t = TL[r[15]]; if (String(r[17] || '').trim()) x.note = String(r[17]).trim(); }
@@ -532,10 +536,24 @@ function KPI_linkSync_(ss, o) {
       d.plans = []; d.name = users[d.id] || '';
       if (d.err) return;
       if (!d.name) { d.err = 'Không thấy người dùng có CCCD ' + d.id + ' trong phần mềm.'; return; }
+      var ex = {}; d.extra.forEach(function (n) { n = nz(n); ex[n] = (ex[n] || 0) + 1; });
       Object.keys(d.groups).forEach(function (pid) {
         var ev = evBy[pid + '|' + d.id], ts = ev ? (tasksBy[String(ev.id)] || []) : [], used = {}, add = [], del = [], items = d.groups[pid], match = [];
         items.forEach(function (x, i) { for (var k = 0; k < ts.length; k++) { var t = ts[k]; if (!used[t.id] && String(t.name) === x.name && String(t.workDate) === x.workDate) { used[t.id] = 1; match[i] = t; break; } } });
         items.forEach(function (x, i) { if (match[i]) return; for (var k = 0; k < ts.length; k++) { var t = ts[k]; if (!used[t.id] && String(t.name) === x.name) { used[t.id] = 1; match[i] = t; break; } } });
+        if (delMode) { // việc ở phần mềm không khớp dòng nào trên link
+          var ids = [];
+          ts.forEach(function (t) {
+            if (used[t.id]) return;
+            var id = String(t.id), n = nz(t.name), keep = evd[id] || String(t.by || '') || String(t.feedback || '');
+            if (!keep && ex[n] > 0) { ex[n]--; d.keepLink++; return; }
+            if (keep) { d.keepOther++; return; }
+            ids.push(id); d.del++; if (rev[id]) d.delScored++;
+            if (d.list.length < 400) d.list.push({ p: PNAME[pid] || pid, date: String(t.workDate), code: String(t.code), sc: rev[id] ? 1 : 0, name: String(t.name).slice(0, 160) });
+          });
+          if (ids.length) d.plans.push({ pid: pid, add: [], del: ids });
+          return;
+        }
         var nAdd = 0, nUpd = 0;
         items.forEach(function (x, i) {
           if (x.code && !cat[x.code]) { d.badCode++; return; }
@@ -554,7 +572,7 @@ function KPI_linkSync_(ss, o) {
         if (add.length) d.plans.push({ pid: pid, add: add, del: del });
       });
     });
-    /* 3. Ghi: xoá bản cũ của các việc có thay đổi rồi nạp lại theo nguồn. Hết giờ thì dừng trước người kế tiếp, lượt sau làm tiếp từ người đó. */
+    /* 3. Ghi: xoá bản cũ của các việc có thay đổi rồi nạp lại theo nguồn (xoá theo link: chỉ xoá, nạp danh sách rỗng để phiếu tính lại). Hết giờ thì dừng trước người kế tiếp, lượt sau làm tiếp từ người đó. */
     if (write) {
       var todo = [], nPlans = 0;
       for (var k = 0; k < DATA.length; k++) {
@@ -571,6 +589,6 @@ function KPI_linkSync_(ss, o) {
       }
     }
   } finally { if (lock) lock.releaseLock(); }
-  return { next: next, total: all.length, write: write, unmapped: unmapped, secs: Math.round((Date.now() - t0) / 1000),
-    people: DATA.map(function (d) { return { tab: d.tab, unit: d.unit, name: d.name, rows: d.rows, add: d.add, upd: d.upd, same: d.same, noDate: d.noDate, badCode: d.badCode, kept: d.kept, err: d.err }; }) };
+  return { next: next, total: all.length, write: write, mode: mode, unmapped: unmapped, secs: Math.round((Date.now() - t0) / 1000),
+    people: DATA.map(function (d) { return { tab: d.tab, unit: d.unit, name: d.name, rows: d.rows, add: d.add, upd: d.upd, same: d.same, noDate: d.noDate, badCode: d.badCode, kept: d.kept, del: d.del, delScored: d.delScored, keepLink: d.keepLink, keepOther: d.keepOther, list: delMode ? d.list : [], err: d.err }; }) };
 }

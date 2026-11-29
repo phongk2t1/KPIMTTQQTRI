@@ -1530,31 +1530,73 @@
     var w = ldWeek(d.today);
     return ds.some(function (x) { return x >= w[0] && x <= w[1]; });
   }
-  /** Xếp loại khối lượng so với bình quân: trên ngưỡng trên là quá tải, dưới ngưỡng dưới là ít việc. Phạm vi từ 2 trở xuống thì không gắn nhãn lệch. */
-  function ldClass(v, avg, count, load) { return count <= 2 || !(avg > 0) ? 'can' : v > avg * load.over ? 'qua' : v < avg * load.under ? 'it' : 'can'; }
+  /** Định mức giờ chuẩn: 8 giờ/ngày, 1.904 giờ/năm (158,67 giờ/tháng một người). Bản dữ liệu cũ còn lưu ở trình duyệt chưa có định mức thì dùng số mặc định. */
+  function ldLoad(d) {
+    var L = d.load || {}, ok = L.quota > 0;
+    return { year: L.year || 1904, day: L.day || 8, over: ok ? L.over : 1.1, under: ok ? L.under : 0.5, quota: ok ? L.quota : 1904 / 12 };
+  }
+  /** Định mức giờ của một người trong khoảng thời gian đang xem: cả kỳ, một tuần (5 ngày) hoặc một ngày. */
+  function ldQuota(d, useTime) { var L = ldLoad(d); return useTime && LD.time === 'tuan' ? L.day * 5 : useTime && LD.time === 'nay' ? L.day : L.quota; }
+  /** Xếp loại khối lượng theo tổng giờ chuẩn so với định mức giờ: từ 110% là quá tải (cho phép vượt dưới 10%), từ 50% đến dưới 110% là cân bằng, dưới 50% là ít việc. */
+  function ldClass(hours, quota, load) { var r = quota > 0 ? hours / quota : 0; return r >= load.over - 1e-9 ? 'qua' : r >= load.under - 1e-9 ? 'can' : 'it'; }
+  function ldPct(v) { return (v * 100).toLocaleString('vi-VN', { maximumFractionDigits: 0 }) + '%'; }
   function ldChip(k, extra) { return '<span class="ld-chip ' + LD_ST[k][1] + '">' + LD_ST[k][0] + (extra || '') + '</span>'; }
   /** Gom số liệu: theo người (chỉ người có kê khai công việc) và theo phòng/ban. */
   function ldModel(d, useTime) {
     var staff = d.people.filter(function (p) { return p.user.selfEval; }), by = {};
-    staff.forEach(function (p) { by[p.user.id] = { p: p, n: 0, g: 0, hrs: 0, open: 0, today: 0, tasks: [] }; });
+    var L = ldLoad(d), quota = ldQuota(d, useTime);
+    staff.forEach(function (p) { by[p.user.id] = { p: p, n: 0, g: 0, hrs: 0, sh: 0, open: 0, today: 0, tasks: [] }; });
     d.tasks.forEach(function (t) {
       var r = by[t.u];
       if (!r || (useTime && !ldInTime(t, d))) return;
-      r.n++; r.g += t.g || 0; r.hrs += t.hrs || 0; r.tasks.push(t);
+      r.n++; r.g += t.g || 0; r.hrs += t.hrs || 0; r.sh += t.sh || 0; r.tasks.push(t);
       if (!t.lk) r.open++;
       if (!t.lk && (t.wd === d.today || t.dl === d.today)) r.today++;
     });
     var rows = staff.map(function (p) { return by[p.user.id]; }), depts = {}, order = [];
     rows.forEach(function (r) {
+      r.quota = quota; r.pct = quota > 0 ? r.sh / quota : 0; r.st = ldClass(r.sh, quota, L);
       var id = ldDept(r.p.user.unitId), x = depts[id];
-      if (!x) { x = depts[id] = { id: id, name: unitName(id) || 'Chưa xếp đơn vị', n: 0, g: 0, people: 0, wait: 0, open: 0, rows: [] }; order.push(x); }
-      x.n += r.n; x.g += r.g; x.people++; x.open += r.open; x.rows.push(r);
+      if (!x) { x = depts[id] = { id: id, name: unitName(id) || 'Chưa xếp đơn vị', n: 0, g: 0, sh: 0, people: 0, wait: 0, open: 0, rows: [] }; order.push(x); }
+      x.n += r.n; x.g += r.g; x.sh += r.sh; x.people++; x.open += r.open; x.rows.push(r);
       if (r.p.status === 'cho_duyet') x.wait++;
     });
-    var totalN = rows.reduce(function (s, r) { return s + r.n; }, 0), avg = rows.length ? totalN / rows.length : 0;
-    order.forEach(function (x) { x.per = x.people ? x.n / x.people : 0; x.st = ldClass(x.per, avg, order.length, d.load); });
-    return { rows: rows, depts: order, avg: avg, totalN: totalN };
+    var totalN = rows.reduce(function (s, r) { return s + r.n; }, 0), totalH = rows.reduce(function (s, r) { return s + r.sh; }, 0), avg = rows.length ? totalN / rows.length : 0;
+    // Đơn vị: định mức giờ = số cán bộ × định mức một người; xếp loại theo tổng giờ của đơn vị so với định mức đó
+    order.forEach(function (x) { x.per = x.people ? x.n / x.people : 0; x.perH = x.people ? x.sh / x.people : 0; x.quota = x.people * quota; x.pct = x.quota > 0 ? x.sh / x.quota : 0; x.st = ldClass(x.sh, x.quota, L); });
+    return { rows: rows, depts: order, avg: avg, avgH: rows.length ? totalH / rows.length : 0, totalN: totalN, totalH: totalH, quota: quota, load: L };
   }
+  /** Biểu đồ cột đôi: mỗi mục (cán bộ, đơn vị hoặc tháng) có cột TỔNG GIỜ (trục trái) và cột TỔNG SỐ VIỆC (trục phải);
+   *  đường nối đỉnh các cột giờ, đường nối đỉnh các cột việc; đường thẳng bình quân giờ và bình quân việc; đường định mức giờ khi các mục cùng định mức. */
+  function ldCols(items, o) {
+    o = o || {};
+    if (!items.length) return '<div class="muted">Chưa có dữ liệu.</div>';
+    var n = items.length, slot = n > 14 ? 58 : n > 8 ? 70 : 92, L = 54, R = 50, T = 30, B = n > 8 ? 92 : 58, W = Math.max(o.minW || 620, L + R + n * slot), H = 330, pw = W - L - R, ph = H - T - B;
+    slot = pw / n;
+    var nice = function (v) { var st = v <= 5 ? 1 : v <= 10 ? 2 : v <= 25 ? 5 : v <= 50 ? 10 : v <= 100 ? 20 : v <= 250 ? 50 : v <= 500 ? 100 : v <= 1000 ? 200 : v <= 2500 ? 500 : 1000; return { st: st, top: Math.max(st, Math.ceil(v * 1.08 / st) * st) }; };
+    var sameQ = o.quota > 0, hMax = Math.max.apply(null, items.map(function (x) { return x.sh; }).concat([sameQ ? o.quota * o.over : 0, o.avgH || 0, 1])), nMax = Math.max.apply(null, items.map(function (x) { return x.n; }).concat([o.avgN || 0, 1]));
+    var ah = nice(hMax), an = nice(nMax), yh = function (v) { return T + ph - v / ah.top * ph; }, yn = function (v) { return T + ph - v / an.top * ph; }, bw = Math.min(26, slot * 0.3), g = '', cols = '', lh = '', ln = '', dots = '', rot = n > 8;
+    for (var i = 0; i <= 4; i++) { var yy = T + ph - i / 4 * ph; g += '<line class="gl" x1="' + L + '" x2="' + (W - R) + '" y1="' + yy + '" y2="' + yy + '"/><text class="axh" x="' + (L - 7) + '" y="' + (yy + 4) + '" text-anchor="end">' + ldN(ah.top * i / 4, 0) + '</text><text class="axn" x="' + (W - R + 7) + '" y="' + (yy + 4) + '">' + ldN(an.top * i / 4, 1) + '</text>'; }
+    items.forEach(function (x, k) {
+      var cx = L + slot * (k + 0.5), x1 = cx - bw - 2, x2 = cx + 2, h1 = yh(x.sh), h2 = yn(x.n), nm = h(x.short || x.name);
+      cols += '<g class="cg' + (x.act ? ' click' : '') + (x.cur ? ' cur' : '') + '"' + (x.act ? ' data-act="' + x.act + '" data-u="' + h(x.u) + '"' : '') + '><title>' + h(x.name) + ': ' + ldN(x.sh, 1) + ' giờ' + (x.quota > 0 ? ' (' + ldPct(x.sh / x.quota) + ' định mức ' + ldN(x.quota, 1) + ' giờ – ' + LD_ST[x.st][0] + ')' : '') + ', ' + x.n + ' việc</title>' +
+        '<rect class="hit" x="' + (cx - slot / 2) + '" y="' + T + '" width="' + slot + '" height="' + (ph + B) + '"/>' +
+        '<rect class="bh ' + LD_ST[x.st][1] + '" x="' + x1 + '" y="' + h1 + '" width="' + bw + '" height="' + Math.max(T + ph - h1, 0) + '" rx="3"/><rect class="bn" x="' + x2 + '" y="' + h2 + '" width="' + bw + '" height="' + Math.max(T + ph - h2, 0) + '" rx="3"/>' +
+        '<text class="vh" x="' + (x1 + bw / 2) + '" y="' + (h1 - 5) + '" text-anchor="middle">' + ldN(x.sh, x.sh < 100 ? 1 : 0) + '</text><text class="vn" x="' + (x2 + bw / 2) + '" y="' + (h2 - 5) + '" text-anchor="middle">' + x.n + '</text>' +
+        (rot ? '<text class="xl" transform="translate(' + (cx + 4) + ' ' + (T + ph + 14) + ') rotate(-40)" text-anchor="end">' + nm + '</text>' : '<text class="xl" x="' + cx + '" y="' + (T + ph + 18) + '" text-anchor="middle">' + nm + '</text>') + '</g>';
+      lh += (k ? ' L' : 'M') + (x1 + bw / 2) + ' ' + h1; ln += (k ? ' L' : 'M') + (x2 + bw / 2) + ' ' + h2;
+      dots += '<circle class="dh" cx="' + (x1 + bw / 2) + '" cy="' + h1 + '" r="3.2"/><circle class="dn" cx="' + (x2 + bw / 2) + '" cy="' + h2 + '" r="3.2"/>';
+    });
+    var hl = function (cls, y, txt, right) { return '<line class="' + cls + '" x1="' + L + '" x2="' + (W - R) + '" y1="' + y + '" y2="' + y + '"/><text class="' + cls + 't" x="' + (right ? W - R - 4 : L + 4) + '" y="' + (y - 4) + '"' + (right ? ' text-anchor="end"' : '') + '>' + txt + '</text>'; }, lines = '';
+    if (sameQ) lines += hl('lq', yh(o.quota * o.over), 'Ngưỡng quá tải ' + ldN(o.quota * o.over, 1) + ' giờ (110% định mức)') + hl('lu', yh(o.quota * o.under), 'Ngưỡng ít việc ' + ldN(o.quota * o.under, 1) + ' giờ (50%)');
+    if (o.avgH != null) lines += hl('lah', yh(o.avgH), 'Bình quân giờ: ' + ldN(o.avgH, 1) + ' giờ/' + (o.per || 'người'));
+    if (o.avgN != null) lines += hl('lan', yn(o.avgN), 'Bình quân việc: ' + ldN(o.avgN, 1) + ' việc/' + (o.per || 'người'), true);
+    var leg = '<div class="ld-cols-leg"><span><i class="k-bh ld-red"></i><i class="k-bh ld-green"></i><i class="k-bh ld-blue"></i>Cột tổng giờ chuẩn (đỏ: quá tải, xanh lá: cân bằng, xanh dương: ít việc)</span><span><i class="k-bn"></i>Cột tổng số việc</span><span><i class="k-lh"></i>Đường nối đỉnh cột giờ</span><span><i class="k-ln"></i>Đường nối đỉnh cột việc</span>' +
+      (o.avgH != null ? '<span><i class="k-ah"></i>Bình quân giờ</span><span><i class="k-an"></i>Bình quân việc</span>' : '') + (sameQ ? '<span><i class="k-lq"></i>Ngưỡng quá tải / ít việc</span>' : '') + '</div>';
+    return '<div class="ld-cols"><div class="sc"><svg viewBox="0 0 ' + W + ' ' + H + '" style="min-width:' + Math.min(W, o.scrollW || W) + 'px;max-width:' + Math.round(W * 1.45) + 'px" role="img" aria-label="' + h(o.label || 'Tổng giờ và tổng số việc') + '">' +
+      '<text class="ayt axh" x="' + L + '" y="14" text-anchor="end">Giờ</text><text class="ayt axn" x="' + (W - R) + '" y="14">Việc</text>' + g + cols + lines + (n > 1 ? '<path class="ph" d="' + lh + '"/><path class="pn" d="' + ln + '"/>' : '') + dots + '</svg></div>' + leg + '</div>';
+  }
+  function ldShort(name) { var w = String(name || '').trim().split(/\s+/); return w.length > 2 ? w.slice(-2).join(' ') : w.join(' '); }
   function ldHead(no, title, sub) {
     return '<div class="ld-head"><div class="ld-logo">' + (no ? '<b>' + no + '</b>' : LD_IC.chart) + '</div><div class="ld-tt"><h2>' + title + '</h2><div class="ld-line"></div></div></div><div class="ld-sub">' + sub + '</div>';
   }
@@ -1568,34 +1610,37 @@
   function ldOrgHtml(d) {
     var m = ldModel(d, false), wait = d.people.filter(function (p) { return p.status === 'cho_duyet'; }).length;
     var kpi = ldKpi(ldSum(d.people.map(function (p) { return p.p2; }))), prev = d.prev ? ldKpi(d.prev.p2) : null, delta = kpi != null && prev != null ? (kpi - prev) * 100 : null;
-    var max = Math.max.apply(null, m.depts.map(function (x) { return x.n; }).concat([1])), step = max <= 10 ? 2 : max <= 50 ? 10 : max <= 150 ? 20 : max <= 400 ? 50 : 100, top = Math.ceil(max / step) * step, ticks = [];
+    var max = Math.max.apply(null, m.depts.map(function (x) { return x.pct * 100; }).concat([110])), step = max <= 150 ? 25 : max <= 300 ? 50 : 100, top = Math.ceil(max / step) * step, ticks = [];
     for (var v = 0; v <= top; v += step) ticks.push(v);
-    var sorted = m.depts.slice().sort(function (a, b) { return b.n - a.n; });
-    var bars = !m.depts.length ? '<div class="muted">Chưa có dữ liệu.</div>' : '<div class="ld-unit">Đơn vị: công việc</div><div class="ld-hbars">' + sorted.map(function (x) {
-      return '<button class="ld-hbar" data-act="ldUnit" data-u="' + h(x.id) + '" title="Xem khối lượng theo cán bộ của ' + h(x.name) + '"><span class="nm">' + h(x.name) + '</span><span class="tr"><i class="' + LD_ST[x.st][1] + '" style="width:' + Math.max(x.n / top * 100, x.n ? 6 : 0) + '%"><em>' + x.n + '</em></i></span></button>';
-    }).join('') + '<div class="ld-axis"><span class="nm"></span><span class="tr">' + ticks.map(function (t) { return '<small style="left:' + (t / top * 100) + '%">' + t + '</small>'; }).join('') + '</span></div></div>' +
-      '<p class="muted small" style="margin:14px 0 0">Màu thanh theo khối lượng bình quân mỗi cán bộ của đơn vị so với bình quân chung (' + ldN(m.avg, 1) + ' việc/người). Bấm vào một đơn vị để xem từng cán bộ.</p>';
+    var sorted = m.depts.slice().sort(function (a, b) { return b.pct - a.pct || b.sh - a.sh; });
+    var bars = !m.depts.length ? '<div class="muted">Chưa có dữ liệu.</div>' : '<div class="ld-unit">Đơn vị: % tổng giờ chuẩn so với định mức giờ của đơn vị</div><div class="ld-hbars">' + sorted.map(function (x) {
+      return '<button class="ld-hbar" data-act="ldUnit" data-u="' + h(x.id) + '" title="' + h(x.name) + ': ' + ldN(x.sh, 1) + ' giờ / định mức ' + ldN(x.quota, 1) + ' giờ (' + x.people + ' cán bộ), ' + x.n + ' việc. Bấm để xem từng cán bộ."><span class="nm">' + h(x.name) + '<small>' + ldN(x.sh, 0) + '/' + ldN(x.quota, 0) + ' giờ · ' + x.n + ' việc</small></span><span class="tr"><i class="' + LD_ST[x.st][1] + '" style="width:' + Math.max(x.pct * 100 / top * 100, x.sh ? 8 : 0) + '%"><em>' + ldPct(x.pct) + '</em></i></span></button>';
+    }).join('') + '<div class="ld-axis"><span class="nm"></span><span class="tr">' + ticks.map(function (t) { return '<small style="left:' + (t / top * 100) + '%">' + t + '%</small>'; }).join('') + '</span></div></div>' +
+      '<p class="muted small" style="margin:14px 0 0">Định mức giờ của đơn vị = số cán bộ × ' + ldN(m.quota, 2) + ' giờ (8 giờ/ngày, ' + ldN(m.load.year, 0) + ' giờ chuẩn/năm). Từ 110% là quá tải, từ 50% đến dưới 110% là cân bằng, dưới 50% là ít việc. Bấm vào một đơn vị để xem từng cán bộ.</p>';
+    var orgCols = ldCols(sorted.map(function (x) { return { name: x.name, short: x.name.replace(/^Ban\s+/i, '').split(/[,–-]/)[0].trim(), sh: x.sh, n: x.n, st: x.st, quota: x.quota, act: 'ldUnit', u: x.id }; }), { avgH: m.depts.length ? m.totalH / m.depts.length : 0, avgN: m.depts.length ? m.totalN / m.depts.length : 0, per: 'đơn vị', label: 'Tổng giờ và tổng số việc theo phòng/ban' }) +
+      '<p class="muted small" style="margin:8px 0 0">Toàn phạm vi: <b>' + ldN(m.totalH, 1) + ' giờ chuẩn</b> / định mức ' + ldN(m.rows.length * m.quota, 1) + ' giờ của ' + m.rows.length + ' cán bộ (' + ldPct(m.rows.length ? m.totalH / (m.rows.length * m.quota) : 0) + '), <b>' + m.totalN + ' việc</b>. Bình quân mỗi cán bộ: ' + ldN(m.avgH, 1) + ' giờ, ' + ldN(m.avg, 1) + ' việc.</p>';
     var cnt = { qua: 0, can: 0, it: 0 }; m.depts.forEach(function (x) { cnt[x.st]++; });
     var state = [['qua', 'Nhiều việc (quá tải)', '!'], ['can', 'Cân bằng', '!'], ['it', 'Ít việc', '✓']].map(function (x) {
       return '<button type="button" class="ld-state ' + LD_ST[x[0]][1] + (x[0] === 'can' ? ' ld-amber' : '') + '" data-act="ldState" data-k="' + x[0] + '" title="Xem các đơn vị ở mức này"><i>' + x[2] + '</i><span>' + x[1] + '</span><b>' + cnt[x[0]] + ' đơn vị</b></button>';
     }).join('');
-    var over = sorted.filter(function (x) { return x.st === 'qua'; }), low = sorted.filter(function (x) { return x.st === 'it'; });
+    var over = sorted.filter(function (x) { return x.st === 'qua'; }), low = sorted.filter(function (x) { return x.st === 'it'; }).reverse();
     var tip = !m.totalN ? 'Kỳ này chưa có công việc nào được kê khai.' : over.length ? 'Hỗ trợ thêm cho <b>' + ldNames(over.map(function (x) { return h(x.name); })) + '</b> để giảm quá tải.' + (low.length ? ' Có thể điều phối từ <em>' + ldNames(low.map(function (x) { return h(x.name); })) + '</em> (đang ít việc).' : '')
-      : low.length ? 'Chưa có đơn vị quá tải. <em>' + ldNames(low.map(function (x) { return h(x.name); })) + '</em> đang ít việc, có thể nhận thêm nhiệm vụ.' : 'Khối lượng giữa các đơn vị đang cân bằng, chưa cần điều phối.';
-    var pri = sorted.slice().sort(function (a, b) { return (b.st === 'qua') - (a.st === 'qua') || b.wait - a.wait || b.per - a.per; }).filter(function (x) { return x.st === 'qua' || x.wait > 0; }).slice(0, 5);
+      : low.length ? 'Chưa có đơn vị quá tải. <em>' + ldNames(low.map(function (x) { return h(x.name); })) + '</em> đang ít việc, có thể nhận thêm nhiệm vụ.' : 'Tổng giờ của các đơn vị đều trong mức cân bằng so với định mức, chưa cần điều phối.';
+    var pri = sorted.slice().sort(function (a, b) { return (b.st === 'qua') - (a.st === 'qua') || b.wait - a.wait || b.pct - a.pct; }).filter(function (x) { return x.st === 'qua' || x.wait > 0; }).slice(0, 5);
     var table = !pri.length ? '<div class="muted">Hôm nay chưa có đơn vị nào cần ưu tiên: không có đơn vị quá tải và không có phiếu chờ chấm.</div>' :
-      '<div class="tbl-wrap"><table class="ld-tbl"><thead><tr><th>TT</th><th>Phòng/Ban</th><th>Khối lượng</th><th>Bình quân/người</th><th>Phiếu chờ chấm</th><th>Tình trạng</th><th>Ưu tiên</th></tr></thead><tbody>' + pri.map(function (x, i) {
-        return '<tr class="click" data-act="ldUnit" data-u="' + h(x.id) + '"><td class="c">' + (i + 1) + '</td><td><b>' + h(x.name) + '</b></td><td class="c ' + (x.st === 'qua' ? 'hot' : '') + '">' + x.n + '</td><td class="c">' + ldN(x.per, 1) + '</td><td class="c">' + (x.wait || '–') + '</td><td class="c">' + ldChip(x.st) + '</td><td class="c">' + (x.st === 'qua' ? '<span class="ld-pill red">Ưu tiên cao</span>' : '<span class="ld-pill amber">Chấm phiếu</span>') + '</td></tr>';
+      '<div class="tbl-wrap"><table class="ld-tbl"><thead><tr><th>TT</th><th>Phòng/Ban</th><th>Cán bộ</th><th>Số việc</th><th>Tổng giờ</th><th>Định mức giờ</th><th>Tỷ lệ</th><th>Phiếu chờ chấm</th><th>Tình trạng</th><th>Ưu tiên</th></tr></thead><tbody>' + pri.map(function (x, i) {
+        return '<tr class="click" data-act="ldUnit" data-u="' + h(x.id) + '"><td class="c">' + (i + 1) + '</td><td><b>' + h(x.name) + '</b></td><td class="c">' + x.people + '</td><td class="c">' + x.n + '</td><td class="c ' + (x.st === 'qua' ? 'hot' : '') + '">' + ldN(x.sh, 1) + '</td><td class="c">' + ldN(x.quota, 1) + '</td><td class="c ' + (x.st === 'qua' ? 'hot' : '') + '">' + ldPct(x.pct) + '</td><td class="c">' + (x.wait || '–') + '</td><td class="c">' + ldChip(x.st) + '</td><td class="c">' + (x.st === 'qua' ? '<span class="ld-pill red">Ưu tiên cao</span>' : '<span class="ld-pill amber">Chấm phiếu</span>') + '</td></tr>';
       }).join('') + '</tbody></table></div>';
-    return '<div class="ld">' + ldHead('', 'DASHBOARD LÃNH ĐẠO – ' + (d.admin ? 'TOÀN CƠ QUAN' : 'PHẠM VI PHỤ TRÁCH'), 'Tổng quan khối lượng công việc, tình trạng quá tải theo Phòng/Ban · ' + h(d.period.name)) +
+    return '<div class="ld">' + ldHead('', 'DASHBOARD LÃNH ĐẠO – ' + (d.admin ? 'TOÀN CƠ QUAN' : 'PHẠM VI PHỤ TRÁCH'), 'Tổng quan khối lượng theo giờ chuẩn, tình trạng quá tải theo Phòng/Ban · ' + h(d.period.name)) +
       '<div class="ld-kpis k4">' + ldCard('bank', 'Phòng/Ban', m.depts.length, '', '', 'scroll:ldBars') + ldCard('people', 'Cán bộ', d.people.length, '', '', 'staff') + ldCard('doc', 'Hồ sơ chờ duyệt', wait, wait ? 'red' : '', '', '#/pp2duyet') +
       ldCard('target', 'KPI bình quân', ldPc(kpi), '', delta == null ? '' : '<span class="ld-delta ' + (delta >= 0 ? 'up' : 'down') + '" title="So với ' + h(d.prev.name) + '">' + (delta >= 0 ? '▲ +' : '▼ ') + ldN(delta, 1) + '%</span>', '#/baocao') + '</div>' + '<div id="ldDetail"></div>' +
-      '<div class="ld-grid g1" id="ldBars">' + ldPanel('chart', 'KHỐI LƯỢNG CÔNG VIỆC THEO PHÒNG/BAN', bars, 'a') +
+      '<div class="ld-grid g0">' + ldPanel('chart', 'TỔNG GIỜ VÀ TỔNG SỐ VIỆC THEO PHÒNG/BAN', orgCols, '', '<span class="ld-when">' + h(d.period.name) + '</span>') + '</div>' +
+      '<div class="ld-grid g1" id="ldBars">' + ldPanel('chart', 'MỨC SỬ DỤNG GIỜ CHUẨN THEO PHÒNG/BAN', bars, 'a') +
       ldPanel('layers', 'TÌNH TRẠNG KHỐI LƯỢNG', state, 'b') + ldPanel('bulb', 'GỢI Ý ĐIỀU PHỐI', '<div class="ld-tip"' + (over[0] || low[0] ? ' data-act="ldUnit" data-u="' + h((over[0] || low[0]).id) + '" role="button" tabindex="0" title="Xem cán bộ của đơn vị này"' : '') + '><div class="ld-swap"><i class="p1">' + LD_IC.people + '</i><span>➜</span><i class="p2">' + LD_IC.people + '</i></div><p>' + tip + '</p></div>', 'c') +
       ldPanel('list', 'ĐƠN VỊ CẦN ƯU TIÊN HÔM NAY', table, 'e') + '</div>' + ldFoot() + '</div>';
   }
   function ldFoot() {
-    return '<div class="ld-legend"><b>TRẠNG THÁI KHỐI LƯỢNG:</b><button type="button" data-act="ldSt" data-k="qua"><i class="ld-red"></i>Quá tải (vượt ngưỡng)</button><button type="button" data-act="ldSt" data-k="can"><i class="ld-green"></i>Cân bằng (trong ngưỡng)</button><button type="button" data-act="ldSt" data-k="it"><i class="ld-blue"></i>Ít việc (dư địa)</button>' +
+    return '<div class="ld-legend"><b>TRẠNG THÁI KHỐI LƯỢNG:</b><button type="button" data-act="ldSt" data-k="qua"><i class="ld-red"></i>Quá tải (từ 110% định mức giờ)</button><button type="button" data-act="ldSt" data-k="can"><i class="ld-green"></i>Cân bằng (50% đến dưới 110%)</button><button type="button" data-act="ldSt" data-k="it"><i class="ld-blue"></i>Ít việc (dưới 50%)</button><span class="muted small">Định mức: 8 giờ/ngày, 1.904 giờ chuẩn/năm.</span>' +
       '<button class="btn sm no-print" data-act="ldReload">Làm mới số liệu</button></div>';
   }
 
@@ -1603,36 +1648,38 @@
   function ldStaffHtml(d) {
     var all = ldModel(d, true), deptIds = all.depts.map(function (x) { return x.id; });
     if (LD.unit && deptIds.indexOf(LD.unit) < 0) LD.unit = '';
-    var rows = (LD.unit ? all.depts.filter(function (x) { return x.id === LD.unit; })[0].rows : all.rows).slice().sort(function (a, b) { return b.n - a.n || a.p.user.fullName.localeCompare(b.p.user.fullName, 'vi'); });
-    var tot = rows.reduce(function (s, r) { return s + r.n; }, 0), avg = rows.length ? tot / rows.length : 0, max = Math.max.apply(null, rows.map(function (r) { return r.n; }).concat([1]));
-    rows.forEach(function (r) { r.st = ldClass(r.n, avg, rows.length, d.load); });
-    var allRows = rows;
+    var rows = (LD.unit ? all.depts.filter(function (x) { return x.id === LD.unit; })[0].rows : all.rows).slice().sort(function (a, b) { return b.sh - a.sh || b.n - a.n || a.p.user.fullName.localeCompare(b.p.user.fullName, 'vi'); });
+    var tot = rows.reduce(function (s, r) { return s + r.n; }, 0), totH = rows.reduce(function (s, r) { return s + r.sh; }, 0), avg = rows.length ? tot / rows.length : 0, avgH = rows.length ? totH / rows.length : 0, quota = all.quota, L = all.load, max = Math.max.apply(null, rows.map(function (r) { return r.pct; }).concat([L.over]));
+    var allRows = rows, unitQ = rows.length * quota, unitSt = ldClass(totH, unitQ, L);
+    var chart = ldCols(allRows.map(function (r) { return { name: r.p.user.fullName, short: ldShort(r.p.user.fullName), sh: r.sh, n: r.n, st: r.st, quota: quota, act: 'ldWho', u: r.p.user.id }; }), { quota: quota, over: L.over, under: L.under, avgH: avgH, avgN: avg, per: 'người', scrollW: 1500, label: 'Tổng giờ và tổng số việc của từng cán bộ' }) +
+      '<div class="ld-sumline">' + ldChip(unitSt) + '<span>' + (LD.unit ? h(unitName(LD.unit)) : 'Toàn phạm vi') + ': <b>' + ldN(totH, 1) + ' giờ chuẩn</b> / định mức <b>' + ldN(unitQ, 1) + ' giờ</b> (' + rows.length + ' cán bộ × ' + ldN(quota, 2) + ' giờ) = <b>' + ldPct(unitQ > 0 ? totH / unitQ : 0) + '</b> · <b>' + tot + ' việc</b> · bình quân ' + ldN(avgH, 1) + ' giờ và ' + ldN(avg, 1) + ' việc mỗi người (' + ldN(avgH / (quota / L.day || 1), 1) + ' giờ/ngày làm việc).</span></div>';
     if (LD.st) rows = rows.filter(function (r) { return r.st === LD.st; });
     var open = allRows.reduce(function (s, r) { return s + r.open; }, 0), today = allRows.reduce(function (s, r) { return s + r.today; }, 0), over = allRows.filter(function (r) { return r.st === 'qua'; }), low = allRows.filter(function (r) { return r.st === 'it'; }).reverse();
     var w = ldWeek(d.today), timeName = LD.time === 'tuan' ? 'Tuần: ' + fdate(w[0]).slice(0, 5) + ' – ' + fdate(w[1]) : LD.time === 'nay' ? 'Hôm nay: ' + fdate(d.today) : h(d.period.name);
-    var table = !rows.length ? '<div class="muted">' + (LD.st ? 'Không có cán bộ nào ở mức “' + LD_ST[LD.st][0] + '” trong phạm vi này.' : 'Chưa có cán bộ nào trong phạm vi này.') + '</div>' : '<div class="ld-rank"><div class="hd"><span>TT</span><span>Cán bộ</span><span>Khối lượng (công việc)</span><span></span></div>' + rows.map(function (r, i) {
-      return '<button class="rw" data-act="ldWho" data-u="' + h(r.p.user.id) + '" title="Mở hồ sơ cán bộ"><span class="tt">' + (i + 1) + '</span><span class="nm"><b>' + h(r.p.user.fullName) + '</b><small>' + h(unitName(r.p.user.unitId)) + (r.g ? ' · điểm chuẩn ' + ldN(r.g) : '') + (r.hrs ? ' · ' + ldN(r.hrs, 1) + ' giờ' : '') + '</small></span>' +
-        '<span class="br"><i class="tr"><i class="' + LD_ST[r.st][1] + '" style="width:' + (r.n / max * 100) + '%"></i></i><b>' + r.n + '</b></span><span class="st">' + ldChip(r.st) + '</span></button>';
+    var table = !rows.length ? '<div class="muted">' + (LD.st ? 'Không có cán bộ nào ở mức “' + LD_ST[LD.st][0] + '” trong phạm vi này.' : 'Chưa có cán bộ nào trong phạm vi này.') + '</div>' : '<div class="ld-rank"><div class="hd"><span>TT</span><span>Cán bộ</span><span>Tổng giờ chuẩn so với định mức ' + ldN(quota, 1) + ' giờ</span><span></span></div>' + rows.map(function (r, i) {
+      return '<button class="rw" data-act="ldWho" data-u="' + h(r.p.user.id) + '" title="Mở hồ sơ cán bộ"><span class="tt">' + (i + 1) + '</span><span class="nm"><b>' + h(r.p.user.fullName) + '</b><small>' + h(unitName(r.p.user.unitId)) + ' · ' + r.n + ' việc' + (r.g ? ' · điểm chuẩn ' + ldN(r.g) : '') + (r.hrs ? ' · thực tế ' + ldN(r.hrs, 1) + ' giờ' : '') + '</small></span>' +
+        '<span class="br"><i class="tr"><i class="' + LD_ST[r.st][1] + '" style="width:' + Math.min(r.pct / max * 100, 100) + '%"></i></i><b class="hp">' + ldN(r.sh, 1) + ' giờ<small>' + ldPct(r.pct) + '</small></b></span><span class="st">' + ldChip(r.st) + '</span></button>';
     }).join('') + '</div>';
-    // Đề xuất: chuyển một việc chưa chấm của người nhiều việc nhất sang người ít việc nhất cùng phạm vi
-    var from = over[0], to = low[0] || allRows.filter(function (r) { return r.st !== 'qua'; }).slice(-1)[0], sug = ''; // không có người ít việc thì chọn người đang ít việc nhất trong phạm vi
+    // Đề xuất: chuyển một việc chưa chấm của người nhiều giờ nhất sang người ít giờ nhất cùng phạm vi
+    var from = over[0], to = low[0] || allRows.filter(function (r) { return r.st !== 'qua'; }).slice(-1)[0], sug = ''; // không có người ít việc thì chọn người đang ít giờ nhất trong phạm vi
     if (from && to) {
       var cand = from.tasks.filter(function (t) { return !t.lk; }).sort(function (a, b) { return (b.dl || '9').localeCompare(a.dl || '9'); })[0];
       sug = cand ? '<div class="ld-sug"><p>' + ldIc('doc') + '<span>Giao mới: <b>' + h(cand.name || cand.type) + '</b></span></p><div class="ft"><span class="ld-chip ld-red">Từ: ' + h(from.p.user.fullName) + '</span><i>➜</i><span class="ld-chip ld-green">Đến: ' + h(to.p.user.fullName) + '</span></div>' +
         (S.canAssign ? '<button class="ld-go no-print" data-act="ldAssign" data-u="' + h(to.p.user.id) + '" data-n="' + h(cand.name) + '">GIAO VIỆC NGAY</button>' : '') +
-        '<small class="muted">Gợi ý để tham khảo: việc chưa chấm của người nhiều việc nhất, người nhận đang ít việc nhất. Bấm nút để mở trang Giao việc đã chọn sẵn người nhận.</small></div>' : '';
+        '<small class="muted">Gợi ý để tham khảo: việc chưa chấm của người nhiều giờ nhất, người nhận đang ít giờ nhất. Bấm nút để mở trang Giao việc đã chọn sẵn người nhận.</small></div>' : '';
     }
-    if (!sug) sug = '<div class="muted">' + (allRows.length <= 2 ? 'Phạm vi có từ 2 cán bộ trở xuống nên chưa so sánh quá tải, ít việc.' : !over.length ? 'Chưa có cán bộ quá tải nên chưa cần điều chuyển công việc.' : 'Chưa tìm được người đang ít việc để nhận bớt.') + '</div>';
+    if (!sug) sug = '<div class="muted">' + (!over.length ? 'Chưa có cán bộ quá tải (từ 110% định mức giờ) nên chưa cần điều chuyển công việc.' : 'Chưa tìm được người đang ít việc để nhận bớt.') + '</div>';
     var need = !over.length ? '<div class="muted">Không có cán bộ nào vượt ngưỡng quá tải.</div>' : over.slice(0, 6).map(function (r, i) {
-      return '<button class="ld-need" data-act="ldWho" data-u="' + h(r.p.user.id) + '"><i>' + (i + 1) + '</i><b>' + h(r.p.user.fullName) + '</b>' + ldChip('qua', ' (' + r.n + ' CV)') + '</button>';
+      return '<button class="ld-need" data-act="ldWho" data-u="' + h(r.p.user.id) + '"><i>' + (i + 1) + '</i><b>' + h(r.p.user.fullName) + '</b>' + ldChip('qua', ' (' + ldN(r.sh, 0) + ' giờ · ' + ldPct(r.pct) + ')') + '</button>';
     }).join('');
     var filter = '<label><span>' + ldIc('people') + 'Chọn phòng/ban</span><select data-ld="unit"><option value="">Tất cả phòng/ban</option>' + all.depts.map(function (x) { return '<option value="' + h(x.id) + '"' + (x.id === LD.unit ? ' selected' : '') + '>' + h(x.name) + '</option>'; }).join('') + '</select></label>' +
       '<label><span>' + ldIc('cal') + 'Chọn thời gian</span><select data-ld="time">' + [['ky', 'Cả kỳ đang chọn'], ['tuan', 'Tuần hiện tại'], ['nay', 'Hôm nay']].map(function (x) { return '<option value="' + x[0] + '"' + (x[0] === LD.time ? ' selected' : '') + '>' + x[1] + '</option>'; }).join('') + '</select></label>' +
       '<label><span>' + ldIc('layers') + 'Tình trạng</span><select data-ld="st">' + [['', 'Tất cả'], ['qua', 'Quá tải'], ['can', 'Cân bằng'], ['it', 'Ít việc']].map(function (x) { return '<option value="' + x[0] + '"' + (x[0] === LD.st ? ' selected' : '') + '>' + x[1] + '</option>'; }).join('') + '</select></label>' +
-      '<button class="ld-view no-print" data-act="ldReload">' + ldIc('search') + 'XEM DỮ LIỆU</button><p class="muted small">Tuần, hôm nay: tính theo ngày thực hiện, hạn hoàn thành hoặc ngày hoàn thành của công việc.</p>';
-    return '<div class="ld">' + ldHead('2', 'DASHBOARD LÃNH ĐẠO – KHỐI LƯỢNG THEO CÁN BỘ', 'Tổng quan khối lượng công việc theo cán bộ • Nhận diện quá tải – ít việc • Đề xuất phân bổ hợp lý') +
+      '<button class="ld-view no-print" data-act="ldReload">' + ldIc('search') + 'XEM DỮ LIỆU</button><p class="muted small">Tuần, hôm nay: tính theo ngày thực hiện, hạn hoàn thành hoặc ngày hoàn thành của công việc; định mức khi đó là 40 giờ/tuần, 8 giờ/ngày.</p>';
+    return '<div class="ld">' + ldHead('2', 'DASHBOARD LÃNH ĐẠO – KHỐI LƯỢNG THEO CÁN BỘ', 'Khối lượng theo giờ chuẩn của từng cán bộ • Nhận diện quá tải – ít việc theo định mức 8 giờ/ngày • Đề xuất phân bổ hợp lý') +
       '<div class="ld-kpis k3">' + ldCard('doc', 'CÔNG VIỆC CHỜ CHẤM', open, '', '<span class="ld-tag">Công việc</span>', '#/pp2duyet') + ldCard('cal', 'CÔNG VIỆC HÔM NAY', today, '', '<span class="ld-tag">Công việc</span>', 'time:nay') + ldCard('bell', 'CẢNH BÁO QUÁ TẢI', over.length, 'red', '<span class="ld-tag">Cán bộ</span>', 'st:qua') + '</div>' +
-      '<div class="ld-grid g2">' + ldPanel('layers', 'BỘ LỌC DỮ LIỆU', filter, 'f flt') + ldPanel('chart', 'KHỐI LƯỢNG CÔNG VIỆC THEO CÁN BỘ', table, 'm', '<span class="ld-when">' + timeName + '</span>') +
+      '<div class="ld-grid g0">' + ldPanel('chart', 'TỔNG GIỜ VÀ TỔNG SỐ VIỆC CỦA TỪNG CÁN BỘ' + (LD.unit ? ' – ' + h(unitName(LD.unit)).toUpperCase() : ''), chart, '', '<span class="ld-when">' + timeName + '</span>') + '</div>' +
+      '<div class="ld-grid g2">' + ldPanel('layers', 'BỘ LỌC DỮ LIỆU', filter, 'f flt') + ldPanel('chart', 'KHỐI LƯỢNG THEO CÁN BỘ (GIỜ CHUẨN)', table, 'm', '<span class="ld-when">' + timeName + '</span>') +
       '<div class="r">' + ldPanel('target', 'ĐỀ XUẤT GIAO VIỆC', sug) + ldPanel('people', 'CÁN BỘ CẦN HỖ TRỢ', need) + '</div></div>' + ldFoot() + '</div>';
   }
 
@@ -1701,10 +1748,15 @@
       '<b>Kết quả ' + h(pf.period.name) + ': ' + (kpi == null ? 'chưa có việc nào được chấm' : 'KPI ' + ldPc(kpi) + (pre != null ? ' (' + (kpi >= pre ? 'tăng ' : 'giảm ') + ldN(Math.abs(kpi - pre) * 100, 1) + ' điểm % so với kỳ trước)' : '')) + '.</b> ' +
       'Đã chấm ' + scored.length + '/' + T.length + ' việc' + (has2 ? ', điểm chuẩn ' + f2(G) + ', thực đạt ' + f2(p2.P) : '') + '. ' +
       (need.length ? 'Cần lưu ý: ' + h(need[0].charAt(0).toLowerCase() + need[0].slice(1)) + (need[1] ? '; ' + h(need[1].charAt(0).toLowerCase() + need[1].slice(1)) : '') + '.' : 'Chưa ghi nhận lỗi nào về tiến độ, minh chứng trong kỳ.') + (pf.result ? ' Xếp loại kỳ: <b>' + h(pf.result) + '</b>.' : '');
+    var PL = ldLoad(pf), hasH = pf.trend.some(function (x) { return x.sh != null; }), curH = cur.sh || 0, curQ = cur.quota || PL.quota, curSt = ldClass(curH, curQ, PL);
+    var mcols = !hasH ? '<div class="muted">Máy chủ chưa trả số giờ theo tháng. Bấm “Làm mới số liệu” ở trang Khối lượng theo cán bộ rồi mở lại hồ sơ.</div>' :
+      ldCols(pf.trend.map(function (x, i) { var q = x.quota || PL.quota; return { name: x.name, short: x.name.replace(/^Tháng\s*/i, 'T'), sh: x.sh || 0, n: x.n || 0, st: ldClass(x.sh || 0, q, PL), quota: q, cur: i === pf.trend.length - 1 }; }), { quota: curQ, over: PL.over, under: PL.under, minW: 520, label: 'Tổng giờ và tổng số việc theo tháng của cán bộ' }) +
+      '<div class="ld-sumline">' + ldChip(curSt) + '<span>' + h(pf.period.name) + ': <b>' + ldN(curH, 1) + ' giờ chuẩn</b> / định mức <b>' + ldN(curQ, 1) + ' giờ</b> = <b>' + ldPct(curQ > 0 ? curH / curQ : 0) + '</b> · <b>' + (cur.n || 0) + ' việc</b> · chia đều ' + ldN(curH / (curQ / PL.day || 1), 1) + ' giờ/ngày làm việc (chuẩn ' + PL.day + ' giờ/ngày).</span></div>';
     var ini = o.fullName.trim().split(/\s+/).slice(-2).map(function (w2) { return w2.charAt(0); }).join('').toUpperCase();
     return '<div class="ld">' + head + crumb(o.fullName) +
       '<div class="ld-grid g3a">' + ldPanel('people', 'THÔNG TIN CÁN BỘ', '<div class="ld-who"><div class="av">' + h(ini) + '</div><div><h3>' + h(o.fullName) + '</h3><p>' + ldIc('bank') + h(unitName(o.unitId)) + '</p><p>' + ldIc('people') + h(o.title || LEVEL[o.level]) + '</p><p class="muted small">Người phụ trách đánh giá: ' + h(pf.managerName || 'chưa khai') + ' · ' + badge(pf.status) + '</p></div></div>') +
       ldPanel('target', 'CHỈ SỐ ĐÁNH GIÁ (' + h(pf.period.name.toUpperCase()) + ')', '<div class="ld-idxs">' + idx + '</div>', '', '<span class="ld-when">KPI: <b>' + ldPc(kpi) + '</b></span>') + '</div>' +
+      '<div class="ld-grid g0">' + ldPanel('chart', 'TỔNG GIỜ VÀ TỔNG SỐ VIỆC TRONG THÁNG', mcols, '', '<span class="ld-when">' + ldChip(curSt) + '</span>') + '</div>' +
       '<div class="ld-grid g3">' + ldPanel('chart', 'KẾT QUẢ THEO THỜI GIAN', ldLine(pf.trend) + '<p class="muted small" style="margin:4px 0 0">KPI (%) của các kỳ gần nhất, tính trên các việc đã được chấm.</p>') + ldPanel('pie', 'LOẠI CÔNG VIỆC', ldDonut(T)) + ldPanel('warn', 'LỖI THƯỜNG GẶP', errs) +
       ldPanel('doc', 'HỒ SƠ / CÔNG VIỆC GẦN ĐÂY', tbl) + ldPanel('cup', 'ĐIỂM MẠNH & CẦN HỖ TRỢ', '<div class="ld-sw good"><b>★ Điểm mạnh</b>' + li(good, 'Chưa đủ số liệu để ghi nhận') + '</div><div class="ld-sw need"><b>✚ Cần hỗ trợ</b>' + li(need, 'Chưa ghi nhận điểm nào cần hỗ trợ') + '</div>') +
       ldPanel('target', 'NHẬN ĐỊNH NHANH', '<div class="ld-quick">' + ldIc('chart') + '<p>' + quick + '</p></div>') + '</div></div>';
@@ -1736,7 +1788,7 @@
     var list = ldModel(LD.d, false).depts.filter(function (x) { return x.st === k; });
     box.dataset.k = k;
     box.innerHTML = '<div class="ld-detail ' + LD_ST[k][1] + '"><b>' + LD_ST[k][0] + ' (' + list.length + ' đơn vị):</b> ' + (list.length ? list.map(function (x) {
-      return '<button type="button" class="ld-chip ' + LD_ST[k][1] + '" data-act="ldUnit" data-u="' + h(x.id) + '">' + h(x.name) + ' · ' + x.n + ' việc · ' + x.people + ' người</button>';
+      return '<button type="button" class="ld-chip ' + LD_ST[k][1] + '" data-act="ldUnit" data-u="' + h(x.id) + '">' + h(x.name) + ' · ' + ldN(x.sh, 0) + '/' + ldN(x.quota, 0) + ' giờ (' + ldPct(x.pct) + ') · ' + x.n + ' việc · ' + x.people + ' người</button>';
     }).join(' ') : 'không có đơn vị nào.') + '</div>';
     box.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
   };

@@ -6,6 +6,8 @@
   var S = { user: null, hasReports: false, units: [], periods: [], config: {}, canUpload: false, periodId: '', ov: null, ovKey: '', st: null, cat: null };
   var E = null;   // phiếu đang mở
   var ADMIN = null; // dữ liệu trang quản trị
+  var TVQ = { ids: {}, q: '' }; // Quản trị › Quyền xem tivi
+  var LK = { d: null, run: null, add: null }; // Quản trị › Cập nhật KPI từ link
   var USE = { d: null, from: '', to: '', unit: '', kind: '', q: '' }; // trang Nhật ký sử dụng
 
   var LEVEL = {};
@@ -307,6 +309,8 @@
         ADMIN = await api('adminList');
         if (arg === 'catalog') S.cat = (await api('catalog')).items;
         if (arg === 'usage') USE.d = await api('adminUsage', { from: USE.from, to: USE.to });
+        if (arg === 'tivi') { TVQ.ids = {}; (await api('adminTvUsers', {})).ids.forEach(function (id) { TVQ.ids[id] = 1; }); }
+        if (arg === 'link') LK.d = await api('adminLinkSources', {});
         html = adminHtml(arg || 'users');
       } else if (route === 'tieuchi') html = modelHtml();
       else html = passwordHtml();
@@ -1128,12 +1132,14 @@
       (loose.length ? '<div class="card"><h2>Chưa có người phụ trách (' + loose.length + ')</h2><p class="muted small">Những người tự kê công việc trong danh sách này chưa nộp được phiếu cho đến khi được khai người phụ trách. Người đứng đầu cơ quan không cần khai.</p><ul class="tree">' + loose.map(node).join('') + '</ul></div>' : '');
   }
   function adminHtml(tab) {
-    var tabNames = { users: 'Người dùng', units: 'Đơn vị', tree: 'Cây phụ trách', periods: 'Kỳ đánh giá', catalog: 'Danh mục sản phẩm', config: 'Xếp loại, cơ quan', usage: 'Nhật ký sử dụng' };
+    var tabNames = { users: 'Người dùng', units: 'Đơn vị', tree: 'Cây phụ trách', periods: 'Kỳ đánh giá', catalog: 'Danh mục sản phẩm', config: 'Xếp loại, cơ quan', tivi: 'Quyền xem tivi', link: 'Cập nhật KPI từ link', usage: 'Nhật ký sử dụng' };
     if (!tabNames[tab]) tab = 'users';
     var tabs = '<div class="tabs">' + Object.keys(tabNames).map(function (k) { return '<button data-act="tab" data-t="' + k + '" class="' + (k === tab ? 'on' : '') + '">' + tabNames[k] + '</button>'; }).join('') + '</div>';
     if (tab === 'tree') return tabs + treeHtml();
     if (tab === 'catalog') return tabs + catAdminHtml();
     if (tab === 'usage') return tabs + usageHtml();
+    if (tab === 'tivi') return tabs + tvqHtml();
+    if (tab === 'link') return tabs + linkHtml();
     if (tab === 'config') {
       var rs = (S.config.ratings || []).concat([{ name: '', min: '' }]);
       return tabs + '<div class="card" style="max-width:640px"><label class="f"><span>Tên cơ quan (hiện trên phiếu, báo cáo)</span><input type="text" id="cfgOrg" value="' + h(S.config.orgName) + '"></label>' +
@@ -3071,6 +3077,155 @@
     if (ev.target.id === 'useUnit') { USE.unit = ev.target.value; usageRender(); }
     if (ev.target.id === 'useKind') { USE.kind = ev.target.value; usageRender(); }
   });
+  /* ---------- Quản trị › Quyền xem tivi ---------- */
+  function tvqAuto(u) { return u.isAdmin || u.level === 'thutruong'; }
+  function tvqList() {
+    var q = TVQ.q.trim().toLowerCase(), by = {}, n = 0;
+    ADMIN.users.filter(function (u) { return u.active; }).forEach(function (u) {
+      if (q && (u.fullName + ' ' + u.title + ' ' + unitName(u.unitId)).toLowerCase().indexOf(q) < 0) return;
+      (by[u.unitId] || (by[u.unitId] = [])).push(u); n++;
+    });
+    if (!n) return '<div class="muted">Không có người nào khớp.</div>';
+    return S.units.map(function (un) { return un.id; }).concat(Object.keys(by).filter(function (id) { return !S.units.some(function (un) { return un.id === id; }); })).filter(function (id) { return by[id]; }).map(function (id) {
+      var us = by[id].sort(function (a, b) { return KPI_LEVELS[a.level].rank - KPI_LEVELS[b.level].rank || a.fullName.localeCompare(b.fullName, 'vi'); });
+      return '<h3 style="margin:14px 0 6px">' + h(unitName(id) || 'Chưa xếp đơn vị') + '</h3><div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:4px 14px">' + us.map(function (u) {
+        var auto = tvqAuto(u);
+        return '<label class="chk small" style="margin:0;padding:6px 8px;border-radius:10px;color:inherit' + (auto || TVQ.ids[u.id] ? ';background:var(--pri-l)' : '') + '"><input type="checkbox" class="tvq" value="' + h(u.id) + '"' + (auto || TVQ.ids[u.id] ? ' checked' : '') + (auto ? ' disabled' : '') + '>' +
+          '<span><b>' + h(u.fullName) + '</b><br><span class="muted">' + h(u.title || LEVEL[u.level]) + (auto ? ' · <i>' + (u.isAdmin ? 'quản trị' : 'thủ trưởng') + ', luôn xem được</i>' : '') + '</span></span></label>';
+      }).join('') + '</div>';
+    }).join('');
+  }
+  function tvqCount() { var act = {}; ADMIN.users.forEach(function (u) { if (u.active) act[u.id] = u; }); return { auto: Object.keys(act).filter(function (id) { return tvqAuto(act[id]); }).length, pick: Object.keys(TVQ.ids).filter(function (id) { return act[id] && !tvqAuto(act[id]); }).length }; }
+  function tvqNote() { var c = tvqCount(); return 'Đang xem được: <b>' + (c.auto + c.pick) + '</b> người (' + c.auto + ' quản trị, thủ trưởng · ' + c.pick + ' được phân quyền).'; }
+  function tvqHtml() {
+    return '<div class="card"><h2>Ai được mở màn hình “Chiếu tivi”</h2><p class="muted small">Người được đánh dấu sẽ thấy mục <b>Dashboard lãnh đạo › Chiếu tivi</b>. Quản trị và Thủ trưởng cơ quan luôn xem được nên không bỏ dấu được. Đánh dấu xong bấm <b>Lưu phân quyền</b>; người được phân quyền thấy mục này từ lần mở phần mềm kế tiếp.</p>' +
+      '<div class="actions" style="margin-bottom:6px"><input type="search" id="tvqQ" placeholder="Tìm theo tên, chức vụ, đơn vị…" value="' + h(TVQ.q) + '" style="flex:1 1 240px;max-width:360px"><button class="btn primary" data-act="tvqSave">Lưu phân quyền</button><span class="muted small" id="tvqNote">' + tvqNote() + '</span></div>' +
+      '<div id="tvqList">' + tvqList() + '</div></div>';
+  }
+  document.addEventListener('input', function (ev) { if (ev.target.id === 'tvqQ') { TVQ.q = ev.target.value; var el = $('#tvqList'); if (el) el.innerHTML = tvqList(); } });
+  document.addEventListener('change', function (ev) {
+    var el = ev.target;
+    if (!el.classList || !el.classList.contains('tvq')) return;
+    if (el.checked) TVQ.ids[el.value] = 1; else delete TVQ.ids[el.value];
+    el.closest('label').style.background = el.checked ? 'var(--pri-l)' : '';
+    var n = $('#tvqNote'); if (n) n.innerHTML = tvqNote() + ' <b style="color:var(--warn,#b45309)">Chưa lưu.</b>';
+  });
+  ACT.tvqSave = function (el) {
+    run(el, async function () {
+      var r = await api('adminTvUsers', { ids: Object.keys(TVQ.ids) });
+      TVQ.ids = {}; r.ids.forEach(function (id) { TVQ.ids[id] = 1; });
+      toast('Đã lưu phân quyền xem tivi.'); await render();
+    });
+  };
+
+  /* ---------- Quản trị › Cập nhật KPI từ link ----------
+   * Máy chủ đọc các bảng kê khai của đơn vị và ghi vào phần mềm theo từng lượt ngắn; trang này gọi nối tiếp các lượt và cộng dồn kết quả. */
+  function lkUser(id) { return ADMIN.users.filter(function (u) { return u.id === id; })[0] || null; }
+  function lkSum(people) {
+    var t = { n: people.length, rows: 0, add: 0, upd: 0, same: 0, noDate: 0, badCode: 0, kept: 0, err: 0 };
+    people.forEach(function (p) { ['rows', 'add', 'upd', 'same', 'noDate', 'badCode', 'kept'].forEach(function (k) { t[k] += p[k] || 0; }); if (p.err) t.err++; });
+    return t;
+  }
+  function lkText(R) {
+    var t = lkSum(R.people);
+    return (R.write ? 'Đã thêm ' : 'Sẽ thêm ') + fmt(t.add) + ' việc, ' + (R.write ? 'ghi lại ' : 'sẽ ghi lại ') + fmt(t.upd) + ' việc có thay đổi; ' + fmt(t.same) + ' việc đã khớp; đọc ' + t.n + ' trang, ' + fmt(t.rows) + ' dòng' +
+      (t.noDate ? '; ' + fmt(t.noDate) + ' dòng không ngày hoặc kỳ đã khoá' : '') + (t.badCode ? '; ' + fmt(t.badCode) + ' dòng sai mã sản phẩm' : '') + (t.kept ? '; ' + fmt(t.kept) + ' việc giữ nguyên vì đã có minh chứng, phản hồi hoặc do cấp trên giao' : '') + (t.err ? '; ' + t.err + ' trang lỗi' : '') + '.';
+  }
+  function lkRunHtml() {
+    var R = LK.run, last = LK.d.last, out = '';
+    if (!R) return last && last.at ? '<p class="muted small" style="margin:10px 0 0">Lần cập nhật gần nhất: <b>' + h(ftime(last.at)) + '</b>' + (last.by ? ' bởi ' + h(last.by) : '') + '. ' + h(last.text) + '</p>' : '<p class="muted small" style="margin:10px 0 0">Chưa cập nhật lần nào từ trang này.</p>';
+    var pct = R.total ? Math.round(R.next / R.total * 100) : 0, t = lkSum(R.people), doing = R.busy ? LK.d.sources[R.next] : null;
+    out += '<div style="margin:14px 0 6px;display:flex;gap:10px;align-items:center"><div class="bar" style="flex:1;height:14px"><i class="s-fill" style="width:' + pct + '%"></i></div><b style="min-width:92px;text-align:right">' + R.next + ' / ' + R.total + ' trang</b></div>';
+    out += '<p style="margin:0 0 10px">' + (R.busy ? (R.write ? 'Đang cập nhật' : 'Đang rà soát') + (doing ? ': <b>' + h(doing.unit) + ' › ' + h(doing.tab) + '</b>…' : '…') + (R.wait ? ' <span class="muted">(' + h(R.wait) + ')</span>' : '')
+      : R.fail ? '<b style="color:var(--bad,#b91c1c)">Dừng vì lỗi: ' + h(R.fail) + '</b> Bấm lại nút để chạy tiếp; những trang đã xong không bị ghi trùng.'
+      : R.stop ? '<b>Đã dừng theo yêu cầu.</b> ' + h(lkText(R)) : '<b>' + (R.write ? 'Cập nhật xong. ' : 'Rà soát xong (chưa ghi gì). ') + '</b>' + h(lkText(R))) + '</p>';
+    if (!R.busy && !R.write && !R.fail && !R.stop && t.add + t.upd > 0) out += '<div class="actions" style="margin-bottom:10px"><button class="btn primary" data-act="lkGo" data-w="1">Ghi ' + fmt(t.add + t.upd) + ' thay đổi này vào phần mềm</button></div>';
+    if (R.unmapped.length) out += '<div style="margin:0 0 10px;padding:10px 12px;border-radius:12px;background:#fff7ed;border:1px solid #fed7aa"><b>' + R.unmapped.length + ' trang cán bộ có trong bảng tính nguồn nhưng chưa khai</b> (chưa được cập nhật): ' +
+      R.unmapped.map(function (u, i) { return '<button class="btn sm" data-act="lkPick" data-i="' + i + '" style="margin:2px">' + h(u.unit + ' › ' + u.tab) + ' +</button>'; }).join('') + '<div class="muted small">Bấm một trang để khai nguồn cho trang đó ở bảng bên dưới.</div></div>';
+    var ps = R.people.slice().sort(function (a, b) { return (b.err ? 1 : 0) - (a.err ? 1 : 0) || (b.add + b.upd) - (a.add + a.upd); });
+    if (ps.length) out += '<div class="tbl-wrap" style="max-height:52vh;overflow:auto"><table class="tbl"><thead><tr><th>Đơn vị</th><th>Trang</th><th>Cán bộ</th><th class="num">Dòng nguồn</th><th class="num">' + (R.write ? 'Đã thêm' : 'Sẽ thêm') + '</th><th class="num">' + (R.write ? 'Đã ghi lại' : 'Sẽ ghi lại') + '</th><th class="num">Đã khớp</th><th class="num">Bỏ qua</th><th>Ghi chú</th></tr></thead><tbody>' +
+      ps.map(function (p) {
+        var skip = p.noDate + p.badCode + p.kept, note = p.err ? '<span class="badge b-red">Lỗi</span> ' + h(p.err) : [p.noDate ? p.noDate + ' không ngày / kỳ khoá' : '', p.badCode ? p.badCode + ' sai mã' : '', p.kept ? p.kept + ' giữ nguyên' : ''].filter(Boolean).join(' · ');
+        return '<tr><td>' + h(p.unit) + '</td><td>' + h(p.tab) + '</td><td>' + h(p.name) + '</td><td class="num">' + fmt(p.rows) + '</td><td class="num">' + (p.add ? '<b>' + fmt(p.add) + '</b>' : '0') + '</td><td class="num">' + (p.upd ? '<b>' + fmt(p.upd) + '</b>' : '0') + '</td><td class="num">' + fmt(p.same) + '</td><td class="num">' + (skip || '') + '</td><td class="small">' + note + '</td></tr>';
+      }).join('') + '</tbody><tfoot><tr><th colspan="3">Cộng ' + t.n + ' trang</th><th class="num">' + fmt(t.rows) + '</th><th class="num">' + fmt(t.add) + '</th><th class="num">' + fmt(t.upd) + '</th><th class="num">' + fmt(t.same) + '</th><th class="num">' + fmt(t.noDate + t.badCode + t.kept) + '</th><th></th></tr></tfoot></table></div>';
+    return out;
+  }
+  function lkBtns() {
+    var busy = LK.run && LK.run.busy, none = !LK.d.sources.length || !LK.d.ready;
+    return busy ? '<button class="btn warn" data-act="lkStop">Dừng</button>'
+      : '<button class="btn primary" data-act="lkGo" data-w="1"' + (none ? ' disabled' : '') + '>Cập nhật KPI từ link</button><button class="btn" data-act="lkGo" data-w=""' + (none ? ' disabled' : '') + '>Chỉ rà soát, chưa ghi</button>';
+  }
+  function lkDraw() { var a = $('#lkRun'), b = $('#lkBtns'); if (a) a.innerHTML = lkRunHtml(); if (b) b.innerHTML = lkBtns(); }
+  function lkSrcHtml() {
+    var src = LK.d.sources, books = {}, A = LK.add || {}, unitOf = {};
+    src.forEach(function (s) { books[s.book] = 1; unitOf[s.unit] = s.book; });
+    var users = ADMIN.users.filter(function (u) { return u.active; }).sort(function (a, b) { return a.fullName.localeCompare(b.fullName, 'vi'); }), used = {};
+    src.forEach(function (s) { used[s.userId] = 1; });
+    return '<div class="card"><h2>Nguồn dữ liệu: ' + src.length + ' trang cán bộ · ' + Object.keys(books).length + ' bảng tính</h2><p class="muted small">Mỗi dòng là một trang kê khai của một cán bộ trong bảng tính của đơn vị. Phần mềm chỉ <b>đọc</b> các bảng tính này, không sửa gì trên đó. Tài khoản Google chủ của máy chủ phải mở được bảng tính.</p>' +
+      '<div class="actions" style="align-items:flex-end;margin-bottom:10px;padding:10px 12px;border:1px dashed var(--line);border-radius:12px">' +
+      '<label class="f" style="margin:0;flex:0 1 110px"><span>Đơn vị</span><input type="text" id="lkUnit" value="' + h(A.unit || '') + '" placeholder="VP"></label>' +
+      '<label class="f" style="margin:0;flex:1 1 260px"><span>Link bảng tính Google Sheet</span><input type="text" id="lkBook" value="' + h(A.book ? 'https://docs.google.com/spreadsheets/d/' + A.book : '') + '" placeholder="https://docs.google.com/spreadsheets/d/…"></label>' +
+      '<label class="f" style="margin:0;flex:0 1 150px"><span>Tên trang</span><input type="text" id="lkTab" value="' + h(A.tab || '') + '" placeholder="Đc Phong"></label>' +
+      '<label class="f" style="margin:0;flex:1 1 220px"><span>Cán bộ trong phần mềm</span><select id="lkWho"><option value="">— chọn cán bộ —</option>' + users.map(function (u) { return '<option value="' + h(u.id) + '"' + (used[u.id] ? ' disabled' : '') + '>' + h(u.fullName) + ' – ' + h(unitName(u.unitId)) + (used[u.id] ? ' (đã khai)' : '') + '</option>'; }).join('') + '</select></label>' +
+      '<button class="btn primary" data-act="lkAdd">Thêm nguồn</button></div>' +
+      (src.length ? '<div class="tbl-wrap"><table class="tbl"><thead><tr><th class="num">TT</th><th>Đơn vị</th><th>Bảng tính</th><th>Tên trang</th><th>Cán bộ trong phần mềm</th><th></th></tr></thead><tbody>' + src.map(function (s, i) {
+        var u = lkUser(s.userId);
+        return '<tr><td class="num">' + (i + 1) + '</td><td>' + h(s.unit) + '</td><td><a href="https://docs.google.com/spreadsheets/d/' + h(s.book) + '" target="_blank" rel="noopener">Mở bảng tính ↗</a></td><td>' + h(s.tab) + '</td><td>' + (u ? h(u.fullName) + (u.active ? '' : ' <span class="badge b-gray">đã khoá</span>') : '<span class="badge b-red">không thấy ' + h(s.userId) + '</span>') + '</td><td class="num"><button class="btn sm danger" data-act="lkDel" data-i="' + i + '">Bỏ</button></td></tr>';
+      }).join('') + '</tbody></table></div>' : '<div class="muted">Chưa khai nguồn nào. Điền bốn ô ở trên rồi bấm Thêm nguồn.</div>') + '</div>';
+  }
+  function linkHtml() {
+    return '<div class="card"><h2>Cập nhật KPI từ link</h2><p class="muted small">Đọc các bảng kê khai KPI của đơn vị rồi đưa vào cơ sở dữ liệu của phần mềm: việc mới thì <b>thêm</b>; việc đổi mã sản phẩm, số lượng, ngày hoặc điểm chấm thì <b>ghi lại</b>; việc đã khớp thì bỏ qua. ' +
+      'Dòng không có ngày hoặc thuộc kỳ đã khoá không được nhập. Việc đã có minh chứng, phản hồi hoặc do cấp trên giao được giữ nguyên. <b>Không xoá</b> việc nào đang có trong phần mềm. Bấm nhiều lần không sinh dòng trùng.</p>' +
+      (LK.d.ready ? '' : '<p><span class="badge b-amber">Chạy thử trên máy</span> Máy này không đọc được bảng tính nguồn; nút cập nhật chỉ chạy trên máy chủ thật.</p>') +
+      '<div class="actions" id="lkBtns">' + lkBtns() + '</div><div id="lkRun">' + lkRunHtml() + '</div></div>' + lkSrcHtml();
+  }
+  ACT.lkStop = function () { if (LK.run) { LK.run.stop = true; LK.run.wait = 'sẽ dừng sau lượt đang chạy'; lkDraw(); } };
+  ACT.lkGo = async function (el) {
+    if (LK.run && LK.run.busy) return;
+    var write = !!el.dataset.w, R = LK.run = { write: write, next: 0, total: LK.d.sources.length, people: [], unmapped: [], busy: true, stop: false, fail: '', wait: '' }, tries = 0;
+    lkDraw();
+    while (R.next < R.total && !R.stop) {
+      try {
+        var r = await api('adminLinkSync', { from: R.next, write: write });
+        tries = 0; R.wait = '';
+        R.people = R.people.concat(r.people); R.total = r.total;
+        r.unmapped.forEach(function (u) { if (!R.unmapped.some(function (x) { return x.unit === u.unit && x.tab === u.tab; })) R.unmapped.push(u); });
+        if (!(r.next > R.next)) { R.fail = 'Máy chủ không tiến thêm được.'; break; }
+        R.next = r.next;
+      } catch (e) {
+        if (++tries > 3) { R.fail = e.message || 'Không kết nối được máy chủ.'; break; }
+        R.wait = 'máy chủ bận, thử lại lần ' + tries; lkDraw();
+        await new Promise(function (ok) { setTimeout(ok, 5000 * tries); });
+      }
+      if (LK.run !== R) return;
+      lkDraw();
+    }
+    R.busy = false;
+    if (write && !R.fail && R.people.length) { try { LK.d.last = await api('adminLinkDone', { text: (R.stop ? 'Dừng giữa chừng. ' : '') + lkText(R) }); } catch (e) { /* không ghi được mốc thì kết quả vẫn đã vào phần mềm */ } }
+    lkDraw();
+    if (!R.fail && !R.stop) toast(write ? 'Đã cập nhật KPI từ link.' : 'Rà soát xong.');
+  };
+  async function lkSave(el, list, okMsg) {
+    await run(el, async function () { LK.d = Object.assign(LK.d, await api('adminLinkSources', { sources: list })); LK.add = null; toast(okMsg); await render(); });
+  }
+  ACT.lkAdd = function (el) {
+    var o = { unit: $('#lkUnit').value.trim(), book: $('#lkBook').value.trim(), tab: $('#lkTab').value.trim(), userId: $('#lkWho').value };
+    LK.add = { unit: o.unit, book: (o.book.match(/\/d\/([A-Za-z0-9_-]{20,})/) || [0, o.book])[1], tab: o.tab };
+    if (!o.unit || !o.book || !o.tab || !o.userId) return toast('Điền đủ đơn vị, link bảng tính, tên trang và chọn cán bộ.', true);
+    lkSave(el, LK.d.sources.concat([o]), 'Đã thêm nguồn ' + o.unit + ' › ' + o.tab + '.');
+  };
+  ACT.lkDel = function (el) {
+    var i = +el.dataset.i, s = LK.d.sources[i];
+    if (!s || !confirm('Bỏ nguồn ' + s.unit + ' › ' + s.tab + '? Dữ liệu đã nhập vào phần mềm vẫn giữ nguyên, chỉ là lần cập nhật sau không đọc trang này nữa.')) return;
+    lkSave(el, LK.d.sources.filter(function (x, k) { return k !== i; }), 'Đã bỏ nguồn.');
+  };
+  ACT.lkPick = function (el) {
+    var u = LK.run && LK.run.unmapped[+el.dataset.i]; if (!u) return;
+    var same = LK.d.sources.filter(function (s) { return s.unit === u.unit; })[0];
+    LK.add = { unit: u.unit, book: same ? same.book : '', tab: u.tab };
+    $('#lkUnit').value = u.unit; $('#lkBook').value = same ? 'https://docs.google.com/spreadsheets/d/' + same.book : ''; $('#lkTab').value = u.tab;
+    $('#lkWho').focus(); $('#lkUnit').scrollIntoView({ behavior: 'smooth', block: 'center' });
+  };
   ACT.useLoad = function () { USE.from = $('#useFrom').value; USE.to = $('#useTo').value; render(); };
   ACT.useKeep = function (el) { run(el, async function () { USE.d = await api('adminUsage', { from: USE.from, to: USE.to, keepDays: $('#useKeep').value }); toast('Đã lưu: giữ nhật ký chi tiết ' + USE.d.keepDays + ' ngày.'); await render(); }); };
   ACT.useSetKind = function (el) { USE.kind = USE.kind === el.dataset.k ? '' : el.dataset.k; var s = $('#useKind'); if (s) s.value = USE.kind; usageRender(); };

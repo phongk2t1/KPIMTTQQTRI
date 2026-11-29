@@ -3,6 +3,8 @@
 window.LD8 = (function () {
   'use strict';
   var API = window.KPI_API, root = document.getElementById('ld8');
+  var EMB = window.self !== window.top; // đang hiện trong khung của phần mềm KPI: bỏ nút quay về, mở đăng nhập ở cửa sổ ngoài
+  if (EMB) document.documentElement.classList.add('x-emb');
   var S = { boot: null, pid: '', unit: '', boards: {}, pending: {}, cat: null, err: '' };
   var PAGES = {}, ORDER = [], ACT = {}, P = {}; // P: trạng thái riêng của từng trang (bộ lọc đang chọn)
   var COLORS = ['#2b7de9', '#22a652', '#f5a524', '#e5383b', '#7c3aed', '#06b6d4', '#ec4899', '#84cc16', '#f97316', '#14b8a6', '#6366f1', '#94a3b8'];
@@ -138,7 +140,7 @@ window.LD8 = (function () {
       (S.boot ? '<label>Kỳ <select data-top="pid">' + pers.map(function (p) { return '<option value="' + esc(p.id) + '"' + (p.id === S.pid ? ' selected' : '') + '>' + esc(p.name) + '</option>'; }).join('') + '</select></label>' +
         '<label>Phòng/Ban <select data-top="unit"><option value="">Tất cả</option>' + depts.map(function (d) { return '<option value="' + esc(d.id) + '"' + (d.id === S.unit ? ' selected' : '') + '>' + esc(d.name) + '</option>'; }).join('') + '</select></label>' +
         '<button class="lk" type="button" data-act="reload" title="Tải lại số liệu mới nhất từ máy chủ">↻ Làm mới</button>' : '') +
-      '<a class="lk" href="index.html">← Phần mềm KPI</a></div></div>';
+      (EMB ? '' : '<a class="lk" href="index.html">← Phần mềm KPI</a>') + '</div></div>';
   }
   function hero(pg, sub) {
     return '<div class="x-crumb"><a href="#/">KPI lãnh đạo</a><span>›</span><b>' + pg.no + '. ' + esc(pg.title) + '</b></div>' +
@@ -146,7 +148,7 @@ window.LD8 = (function () {
   }
   function progress() { return '<div class="x-card"><div class="bd"><p class="x-progt x-muted" style="margin-bottom:8px">Đang tải số liệu…</p><div class="x-prog"><i style="width:4%"></i></div></div></div>'; }
   function needLogin(msg) {
-    root.innerHTML = top() + '<div class="x-wrap"><div class="x-card" style="max-width:640px;margin:60px auto"><header><h3>KPI lãnh đạo</h3></header><div class="bd"><p style="margin-bottom:12px">' + msg + '</p><a class="x-btn pri" href="index.html">Mở phần mềm KPI để đăng nhập</a> <button class="x-btn" data-act="retry" type="button">Thử lại</button></div></div></div>';
+    root.innerHTML = top() + '<div class="x-wrap"><div class="x-card" style="max-width:640px;margin:60px auto"><header><h3>KPI lãnh đạo</h3></header><div class="bd"><p style="margin-bottom:12px">' + msg + '</p><a class="x-btn pri" href="index.html" target="_top">Mở phần mềm KPI để đăng nhập</a> <button class="x-btn" data-act="retry" type="button">Thử lại</button></div></div></div>';
   }
   var seq = 0;
   async function render() {

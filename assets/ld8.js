@@ -90,7 +90,7 @@ window.LD8 = (function () {
     if (pids.indexOf(S.pid) < 0) pids.push(S.pid);
     var box = root.querySelector('.x-prog i'), lab = root.querySelector('.x-progt');
     return loadMany(pids, function (a, b) { if (box) box.style.width = (a / b * 100) + '%'; if (lab) lab.textContent = 'Đang tải số liệu ' + a + '/' + b + ' kỳ…'; }).then(function (boards) {
-      var map = unitsById(), people = {}, tasks = [], periods = [], quotaAll = {}, L = null, today = '';
+      var map = unitsById(), people = {}, tasks = [], periods = [], quotaAll = {}, L = null, today = '', mgr = {}, titles = {};
       boards.forEach(function (b, i) {
         var q = b.load && b.load.quota > 0 ? b.load.quota : 1904 / 12;
         L = { over: b.load && b.load.quota > 0 ? b.load.over : 1.1, under: b.load && b.load.quota > 0 ? b.load.under : 0.5, day: (b.load && b.load.day) || 8 };
@@ -99,8 +99,8 @@ window.LD8 = (function () {
         quotaAll[pids[i]] = q;
         b.people.forEach(function (p) {
           if (!p.user.selfEval) return;
-          var dep = deptOf(p.user.unitId, map), o = people[p.user.id] || (people[p.user.id] = { id: p.user.id, name: p.user.fullName, unitId: p.user.unitId, unit: (map[p.user.unitId] || {}).name || '', dept: dep, deptName: shortDept((map[dep] || {}).name), managerId: p.user.managerId, title: p.user.title || '', status: {} });
-          o.status[pids[i]] = p.status;
+          var dep = deptOf(p.user.unitId, map), o = people[p.user.id] || (people[p.user.id] = { id: p.user.id, name: p.user.fullName, unitId: p.user.unitId, unit: (map[p.user.unitId] || {}).name || '', dept: dep, deptName: shortDept((map[dep] || {}).name), managerId: p.user.managerId, title: p.user.title || '', status: {}, p2: {}, reports: 0 });
+          o.status[pids[i]] = p.status; o.p2[pids[i]] = p.p2 || {}; o.reports = Math.max(o.reports, p.reports || 0);
         });
         b.tasks.forEach(function (t) {
           var p = people[t.u]; if (!p) return;
@@ -114,8 +114,8 @@ window.LD8 = (function () {
       var staff = Object.keys(people).map(function (k) { return people[k]; }).filter(function (p) { return !S.unit || p.dept === S.unit; }).sort(function (a, b) { return a.deptName.localeCompare(b.deptName, 'vi') || a.name.localeCompare(b.name, 'vi'); });
       var ok = {}; staff.forEach(function (p) { ok[p.id] = p; });
       var names = {}; Object.keys(people).forEach(function (k) { names[k] = people[k].name; });
-      boards.forEach(function (b) { b.people.forEach(function (p) { names[p.user.id] = p.user.fullName; }); });
-      return { range: range === 'nam' ? 'nam' : 'ky', periods: periods, cur: periods.filter(function (p) { return p.id === S.pid; })[0], staff: staff, who: ok, names: names, depts: dlist, tasks: tasks.filter(function (t) { return ok[t.u]; }), quota: quotaAll, L: L || { over: 1.1, under: 0.5, day: 8 }, today: today,
+      boards.forEach(function (b) { b.people.forEach(function (p) { names[p.user.id] = p.user.fullName; mgr[p.user.id] = p.user.managerId || ''; titles[p.user.id] = p.user.title || ''; }); });
+      return { range: range === 'nam' ? 'nam' : 'ky', periods: periods, cur: periods.filter(function (p) { return p.id === S.pid; })[0], staff: staff, who: ok, names: names, mgr: mgr, titles: titles, depts: dlist, tasks: tasks.filter(function (t) { return ok[t.u]; }), quota: quotaAll, L: L || { over: 1.1, under: 0.5, day: 8 }, today: today,
         scopeName: (S.unit ? depts[S.unit].name : 'Toàn phạm vi') + ' · ' + (range === 'nam' ? 'Năm ' + String(period().startDate).slice(0, 4) + ' (' + periods.length + ' kỳ)' : period().name) };
     });
   }
@@ -136,7 +136,7 @@ window.LD8 = (function () {
   };
   function top() {
     var pers = S.boot ? S.boot.periods : [], depts = S.deptList || [];
-    return '<div class="x-top"><div class="in"><a class="x-brand" href="#/"><i>' + ICON.logo + '</i><span><b>KPI LÃNH ĐẠO</b><small>8 công cụ phân tích dành cho lãnh đạo · chỉ đọc số liệu</small></span></a>' +
+    return '<div class="x-top"><div class="in"><a class="x-brand" href="#/"><i>' + ICON.logo + '</i><span><b>KPI LÃNH ĐẠO</b><small>15 công cụ phân tích dành cho lãnh đạo · chỉ đọc số liệu</small></span></a>' +
       (S.boot ? '<label>Kỳ <select data-top="pid">' + pers.map(function (p) { return '<option value="' + esc(p.id) + '"' + (p.id === S.pid ? ' selected' : '') + '>' + esc(p.name) + '</option>'; }).join('') + '</select></label>' +
         '<label>Phòng/Ban <select data-top="unit"><option value="">Tất cả</option>' + depts.map(function (d) { return '<option value="' + esc(d.id) + '"' + (d.id === S.unit ? ' selected' : '') + '>' + esc(d.name) + '</option>'; }).join('') + '</select></label>' +
         '<button class="lk" type="button" data-act="reload" title="Tải lại số liệu mới nhất từ máy chủ">↻ Làm mới</button>' : '') +
@@ -144,7 +144,7 @@ window.LD8 = (function () {
   }
   function hero(pg, sub) {
     return '<div class="x-crumb"><a href="#/">KPI lãnh đạo</a><span>›</span><b>' + pg.no + '. ' + esc(pg.title) + '</b></div>' +
-      '<div class="x-hero ' + pg.cls + '"><div class="no">' + pg.no + '</div><div><h1>' + esc(pg.title) + '</h1><p>' + (sub || esc(pg.desc)) + '</p></div><span class="sp"></span><a class="x-btn no-print" href="#/">← 8 chức năng</a></div>';
+      '<div class="x-hero ' + pg.cls + '"><div class="no">' + pg.no + '</div><div><h1>' + esc(pg.title) + '</h1><p>' + (sub || esc(pg.desc)) + '</p></div><span class="sp"></span><a class="x-btn no-print" href="#/">← 15 chức năng</a></div>';
   }
   function progress() { return '<div class="x-card"><div class="bd"><p class="x-progt x-muted" style="margin-bottom:8px">Đang tải số liệu…</p><div class="x-prog"><i style="width:4%"></i></div></div></div>'; }
   function needLogin(msg) {
@@ -183,14 +183,21 @@ window.LD8 = (function () {
   }
 
   /* ---------- trang chính: 8 nút ---------- */
+  var GROUPS = [
+    ['A', 'Độ tin cậy', 'Số liệu và điểm chấm có tin được không?', ['soat', 'canchinh', 'tincay', 'doitrong']],
+    ['B', 'Tải và sức khoẻ', 'Ai đang quá tải, có bền không?', ['lich', 'kiemsoat', 'quagio']],
+    ['C', 'Kết quả và mục tiêu', 'Làm được gì, có đúng trọng tâm không?', ['baocao', 'muctieu', 'camket', 'phanhoi', 'xeploai']],
+    ['D', 'Danh mục và phân công', 'Định mức, phân công đã hợp lý chưa?', ['tudong', 'dinhmuc', 'nangluc']]
+  ];
   function hubHtml(d) {
-    var tiles = ORDER.map(function (k) {
-      var pg = PAGES[k];
+    var tile = function (k) {
+      var pg = PAGES[k]; if (!pg) return '';
       return '<a class="x-tile ' + pg.cls + '" href="#/' + k + '"><div class="hd"><span class="no">' + pg.no + '</span><span class="ic">' + ICON[pg.icon] + '</span></div><h2>' + esc(pg.title) + '</h2><p>' + esc(pg.desc) + '</p><div class="ft"><span class="mt" data-metric="' + k + '">…</span><span class="go">Mở ›</span></div></a>';
-    }).join('');
-    return '<div class="x-hub-head"><div><h1>KPI LÃNH ĐẠO</h1><p>Tám công cụ giúp lãnh đạo nhìn sâu vào số liệu KPI: soát độ tin cậy, thấy quá tải theo từng ngày, tự dựng báo cáo, gắn việc với mục tiêu, hiệu chỉnh định mức, cân chỉnh mức chấm và tìm đúng người cho việc.</p></div></div>' +
-      '<div class="x-strip" id="hubStrip">' + stat('Cán bộ kê khai', '…') + stat('Công việc', '…') + stat('Tổng giờ chuẩn', '…') + stat('So với định mức', '…') + stat('Đã chấm', '…') + '</div>' +
-      '<div class="x-hub">' + tiles + '</div>' + foot();
+    };
+    var groups = GROUPS.map(function (g) { return '<section class="x-grp"><header><b>' + g[0] + '</b><div><h2>' + esc(g[1]) + '</h2><p>' + esc(g[2]) + '</p></div></header><div class="x-hub">' + g[3].map(tile).join('') + '</div></section>'; }).join('');
+    return '<div class="x-hub-head"><div><h1>KPI LÃNH ĐẠO</h1><p>Mười lăm công cụ, chia bốn nhóm theo bốn câu hỏi của người lãnh đạo: số liệu có tin được không, ai đang quá tải, kết quả có đúng trọng tâm không, định mức và phân công đã hợp lý chưa.</p></div></div>' +
+      '<div class="x-strip" id="hubStrip">' + stat('Cán bộ kê khai', '…') + stat('Công việc', '…') + stat('Tổng giờ chuẩn', '…') + stat('So với định mức', '…') + stat('Đã chấm', '…') + '</div>' + groups +
+      '<div class="x-info" style="margin-top:18px"><b>Nguyên tắc sử dụng:</b> nên dùng KPI trước hết để điều phối công việc, cân tải và bồi dưỡng cán bộ; thận trọng khi gắn ngay với thu nhập. Nghiên cứu của Weibel, Rost và Osterloh (2010) và tổng kết của OECD (2019) cho thấy trả theo kết quả ở khu vực công chỉ hiệu quả khi mục tiêu rõ, kết quả phụ thuộc vào chính cá nhân và việc đánh giá khách quan; nếu không dễ làm giảm động lực và sinh “chạy chỉ tiêu”.</div>' + foot();
   }
   async function hubFill(my) {
     try {

@@ -155,7 +155,8 @@ var KPI_LOG_ACTIONS = {
   score: ['sua', 'Chấm điểm, nhận xét, giao việc'], reopen: ['sua', 'Mở lại phiếu đã chốt'], upload: ['them', 'Tải tệp lên'],
   pp2Get: ['xem', 'Xem phiếu PP2'], pp2List: ['xem', 'Xem danh sách đánh giá PP2'], pp2Save: ['sua', 'Lưu kê khai PP2'], pp2Score: ['sua', 'Chấm H, Q, T (PP2)'], pp2Assign: ['them', 'Giao việc (PP2)'],
   feedback: ['sua', 'Phản hồi không tán thành'], taskAccept: ['sua', 'Xác nhận / phản hồi nhiệm vụ được giao'], taskReassign: ['sua', 'Giao lại / rút nhiệm vụ'], taskExtend: ['sua', 'Gia hạn nhiệm vụ'],
-  leaderBoard: ['xem', 'Xem Dashboard lãnh đạo'], leaderProfile: ['xem', 'Xem hồ sơ cán bộ (Dashboard lãnh đạo)'], tvOpen: ['xem', 'Mở màn hình chiếu tivi'],
+  leaderBoard: ['xem', 'Xem Dashboard lãnh đạo'], leaderProfile: ['xem', 'Xem hồ sơ cán bộ (Dashboard lãnh đạo)'], tvOpen: ['xem', 'Mở màn hình chiếu tivi'], adminTvUsers: ['sua', 'Phân quyền xem tivi'],
+  adminLinkSources: ['sua', 'Khai nguồn cập nhật KPI từ link'], adminLinkSync: ['sua', 'Cập nhật KPI từ link'], adminLinkDone: ['sua', 'Ghi kết quả cập nhật KPI từ link'],
   assignBoard: ['xem', 'Xem trang Giao việc'], assignMany: ['them', 'Giao việc cho nhiều người'],
   evidenceSources: ['xem', 'Xem tệp kết quả của cấp dưới'], evidenceBorrow: ['them', 'Lấy tệp kết quả của cấp dưới'], evidenceAdd: ['them', 'Thêm minh chứng'], evidenceRemove: ['xoa', 'Xoá minh chứng'], evidenceGet: ['xem', 'Mở minh chứng'],
   catalog: ['xem', 'Xem danh mục sản phẩm'], adminCatalogSave: ['sua', 'Thêm / sửa mã danh mục'], adminCatalogDelete: ['xoa', 'Xoá mã danh mục'], adminCatalogImport: ['them', 'Nạp danh mục từ Excel'],
@@ -1333,10 +1334,11 @@ function KPI_createCore(store, env) {
   };
 
   /* ---------- Màn hình tivi của lãnh đạo (không đăng nhập, chỉ đọc) ----------
-   * Trang tivi-kpi.html gọi hai hành động này kèm "mã trình chiếu" (khoá tvKey ở trang Cấu hình). Sai mã thì không trả gì.
-   * tvBoard chỉ đọc; tvSync nhờ máy chủ đồng bộ các bảng nguồn (nếu máy chủ có khai env.tvSync), tối đa một lần mỗi 50 phút. */
-  /** Ai được mở màn hình tivi: quản trị, Thủ trưởng cơ quan, và những người có CCCD trong khoá cấu hình tvUsers (quản trị sửa ở trang Cấu hình). */
-  function canTv(me) { var list = cfg('tvUsers', []); return on(me.isAdmin) || str(me.level) === 'thutruong' || (Array.isArray(list) && list.map(str).indexOf(str(me.id)) >= 0); }
+   * Trang tivi-kpi.html gọi tvBoard kèm "mã trình chiếu" (khoá tvKey ở trang Cấu hình). Sai mã thì không trả gì.
+   * tvBoard chỉ đọc cơ sở dữ liệu của phần mềm. */
+  /** Ai được mở màn hình tivi: quản trị, Thủ trưởng cơ quan, và những người có CCCD trong khoá cấu hình tvUsers (Quản trị › Quyền xem tivi). */
+  function tvList() { var l = cfg('tvUsers', []); return Array.isArray(l) ? l.map(logId) : []; }
+  function canTv(me) { return on(me.isAdmin) || str(me.level) === 'thutruong' || tvList().indexOf(logId(me.id)) >= 0; }
   /** Người có quyền bấm "Chiếu tivi": máy chủ trao mã trình chiếu để trang tivi tự chạy lâu dài mà không cần đăng nhập lại. Chưa có mã thì tạo. */
   A.tvOpen = function (me) {
     if (!canTv(me)) err('Tài khoản này chưa được phân quyền mở màn hình tivi.');
@@ -1394,16 +1396,7 @@ function KPI_createCore(store, env) {
     return { now: now, today: today, day: day, period: { id: str(period.id), name: str(period.name), startDate: str(period.startDate), endDate: str(period.endDate) }, load: L,
       month: { staff: people.length, n: totN, h: r2(totH), lk: totLk, wait: wait, over: people.filter(function (p) { return p.pct >= L.over; }).length, low: people.filter(function (p) { return p.pct < L.under; }).length, pct: people.length && L.quota > 0 ? r4(totH / (people.length * L.quota)) : 0 },
       units: order, people: people, feed: feed.slice(0, 40).map(function (f) { delete f.at; return f; }),
-      flags: { noDate: noDate, dueToday: dueToday, over24: over24, week55: people.filter(function (p) { return p.wk >= 55; }).map(function (p) { return p.name; }) },
-      sync: { at: str(cfg('tvSyncAt', '')), log: str(cfg('tvSyncLog', '')) } };
-  }
-  function tvSync(d) {
-    tvCheck(d);
-    if (!env.tvSync) return { skipped: 'Máy này không có bộ đồng bộ nguồn.' };
-    var last = str(cfg('tvSyncAt', '')), nowMs = Date.now();
-    if (!d.more && last && nowMs - Date.parse(last) < 50 * 60000) return { skipped: 'Vừa đồng bộ lúc ' + last, at: last };
-    // env.tvSync tự giữ khoá ghi trong lúc ghi và gọi lại hàm này (vẫn trong khoá) để ghi mốc thời gian, kết quả
-    return env.tvSync(function (text) { setCfg('tvSyncAt', new Date(nowMs).toISOString()); setCfg('tvSyncLog', cut(text, 400)); });
+      flags: { noDate: noDate, dueToday: dueToday, over24: over24, week55: people.filter(function (p) { return p.wk >= 55; }).map(function (p) { return p.name; }) } };
   }
 
   /** Giao cùng một việc cho nhiều người một lượt. Mỗi người một dòng kết quả; người lỗi không làm hỏng người khác. */
@@ -2255,6 +2248,57 @@ function KPI_createCore(store, env) {
     return publicConfig();
   };
 
+  /* ---------- Quản trị › Quyền xem tivi ---------- */
+  /** Không gửi ids: trả danh sách đang được phân quyền. Có ids: ghi lại danh sách (chỉ nhận CCCD có trong phần mềm). Quản trị và Thủ trưởng cơ quan luôn xem được, không cần khai. */
+  A.adminTvUsers = function (me, d) {
+    if (Array.isArray(d.ids)) {
+      var ok = {};
+      store.all('Users').forEach(function (u) { ok[logId(u.id)] = 1; });
+      setCfg('tvUsers', d.ids.map(logId).filter(function (id, i, a) { return ok[id] && a.indexOf(id) === i; }));
+    }
+    return { ids: tvList() };
+  };
+
+  /* ---------- Quản trị › Cập nhật KPI từ link ----------
+   * Nguồn = các bảng tính kê khai KPI của đơn vị; mỗi cán bộ một trang. Quản trị khai: đơn vị, link bảng tính, tên trang, CCCD của cán bộ.
+   * Máy chủ đọc nguồn và ghi vào phần mềm theo từng lượt ngắn (env.linkSync), trình duyệt gọi nối tiếp cho đến hết. Không bao giờ xoá dòng chỉ có ở phần mềm. */
+  function linkBook(v) { v = str(v).trim(); var m = v.match(/\/d\/([A-Za-z0-9_-]{20,})/); return m ? m[1] : v; }
+  function linkSources() { var l = cfg('linkSources', []); return Array.isArray(l) ? l : []; }
+  function linkLast() { return { at: str(cfg('linkSyncAt', '')), by: str(cfg('linkSyncBy', '')), text: str(cfg('linkSyncLog', '')) }; }
+  A.adminLinkSources = function (me, d) {
+    if (Array.isArray(d.sources)) {
+      var users = {}, seen = {}, who = {}, out = [];
+      store.all('Users').forEach(function (u) { users[logId(u.id)] = 1; });
+      d.sources.forEach(function (s, i) {
+        s = s || {};
+        var o = { unit: cut(s.unit, 60), book: linkBook(s.book), tab: cut(s.tab, 100).trim(), userId: logId(s.userId) }, at = 'Dòng ' + (i + 1) + ': ';
+        if (!o.book && !o.tab && !o.userId) return;
+        if (!/^[A-Za-z0-9_-]{20,}$/.test(o.book)) err(at + 'link bảng tính không đúng (dán nguyên đường link Google Sheet).');
+        if (!o.tab) err(at + 'chưa có tên trang của cán bộ.');
+        if (!users[o.userId]) err(at + 'không thấy người dùng có CCCD ' + (o.userId || '(trống)') + ' trong phần mềm.');
+        if (seen[o.book + '|' + o.tab]) err(at + 'trang “' + o.tab + '” của bảng tính này đã khai ở dòng trên.');
+        if (who[o.userId]) err(at + 'CCCD ' + o.userId + ' đã khai ở dòng trên (mỗi cán bộ chỉ một trang nguồn).');
+        seen[o.book + '|' + o.tab] = 1; who[o.userId] = 1;
+        out.push(o);
+      });
+      if (out.length > 500) err('Tối đa 500 nguồn.');
+      setCfg('linkSources', out);
+    }
+    return { sources: linkSources(), last: linkLast(), ready: !!env.linkSync };
+  };
+  /** Một lượt: d.from = vị trí nguồn bắt đầu, d.write = true thì ghi (false: chỉ rà soát). Trả next để gọi tiếp; next >= total là xong. */
+  A.adminLinkSync = function (me, d) {
+    if (!env.linkSync) err('Máy này không đọc được bảng tính nguồn; chức năng chỉ chạy trên máy chủ thật.');
+    var src = linkSources();
+    if (!src.length) err('Chưa khai nguồn nào.');
+    return env.linkSync({ sources: src, from: Math.max(0, Math.round(num(d.from))), write: !!d.write });
+  };
+  /** Ghi lại kết quả lượt cập nhật vừa xong để lần sau mở trang thấy ngay. */
+  A.adminLinkDone = function (me, d) {
+    setCfg('linkSyncAt', nowIso()); setCfg('linkSyncBy', str(me.fullName)); setCfg('linkSyncLog', cut(d.text, 600));
+    return linkLast();
+  };
+
   /* ---------- Dữ liệu khởi tạo ----------
    * opts.admin: { id, fullName?, salt, passHash } (mật khẩu đã băm sẵn) hoặc { id, password } (chỉ dùng khi chạy thử).
    * opts.sample: thêm cây đơn vị, người dùng và phiếu mẫu để chạy thử trên máy. */
@@ -2420,7 +2464,6 @@ function KPI_createCore(store, env) {
       var d = req.data || {};
       if (req.action === 'login') return { ok: true, data: login(d) };
       if (req.action === 'tvBoard') return { ok: true, data: tvBoard(d) }; // màn hình tivi: không đăng nhập, kiểm tra mã trình chiếu
-      if (req.action === 'tvSync') return { ok: true, data: tvSync(d) };
       var me = auth(req.token);
       req._me = me; // để ghi nhật ký sử dụng
       if (!Object.prototype.hasOwnProperty.call(A, req.action)) err('Yêu cầu không hợp lệ.');

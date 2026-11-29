@@ -245,7 +245,7 @@ function doGet() {
 /* Các thao tác chỉ đọc không cần xếp hàng chờ khoá: nhiều người đăng nhập, xem phiếu cùng lúc vẫn chạy song song.
  * Chỉ thao tác ghi mới lấy khoá để hai lượt ghi không chen nhau. */
 var KPI_READ_ACTIONS = { login: 1, bootstrap: 1, overview: 1, stats: 1, getEvaluation: 1, tasksFrom: 1, adminList: 1,
-  evidenceGet: 1, evidenceSources: 1, assignBoard: 1, leaderBoard: 1, leaderProfile: 1, pp2Get: 1, pp2List: 1, libraryFind: 1, adminLibraryList: 1, rating: 1, catalog: 1 };
+  evidenceGet: 1, evidenceSources: 1, assignBoard: 1, tvBoard: 1, tvSync: 1, leaderBoard: 1, leaderProfile: 1, pp2Get: 1, pp2List: 1, libraryFind: 1, adminLibraryList: 1, rating: 1, catalog: 1 };
 
 function doPost(e) {
   var req;
@@ -261,6 +261,7 @@ function doPost(e) {
     var ss = getSpreadsheet_(), env = makeEnv_();
     env.usage = usageEnv_(ss); // nhật ký sử dụng
     env.locked = !!lock;       // chỉ gộp nhật ký cũ khi đang giữ khoá ghi
+    env.tvSync = function (mark) { return KPI_tvSync_(ss, mark); }; // màn hình tivi nhờ đồng bộ các bảng nguồn
     var core = KPI_createCore(makeSheetStore_(ss), env);
     return json_(core.handle(req));
   } catch (x) {
@@ -462,4 +463,88 @@ function resetAllPasswords() {
 function upgradeSheets() {
   ensureSheets_(getSpreadsheet_());
   Logger.log('ĐÃ KIỂM TRA XONG các trang tính.');
+}
+
+/* ---------- Tự đồng bộ các bảng kê khai KPI của đơn vị vào phần mềm (màn hình tivi nhờ chạy, tối đa mỗi 50 phút một lần) ----------
+ * Trang tính NguonKPI của bảng dữ liệu khai nguồn: mỗi dòng = [đơn vị, mã bảng tính nguồn, tên trang của cán bộ, CCCD].
+ * Quy tắc như các lượt đồng bộ tay: mỗi dòng vào đúng kỳ tháng theo ngày; dòng không ngày hoặc kỳ đã khoá thì bỏ qua;
+ * việc mới thì thêm, việc đổi mã/số lượng/ngày/điểm chấm thì ghi lại; dòng chỉ có ở phần mềm thì GIỮ, không bao giờ tự xoá.
+ * Đọc nguồn không giữ khoá; chỉ giữ khoá trong lúc ghi và mỗi lượt ghi tối đa KPI_TV.maxPlans phiếu để người dùng không phải chờ. */
+var KPI_TV = { sheet: 'NguonKPI', maxPlans: 4 };
+function KPI_tvSync_(ss, mark) {
+  var src = ss.getSheetByName(KPI_TV.sheet);
+  if (!src) return { skipped: 'Chưa có trang ' + KPI_TV.sheet + '.' };
+  var t0 = Date.now(), map = src.getDataRange().getDisplayValues().slice(1).filter(function (r) { return r[1] && r[2] && r[3]; });
+  var HL = { 'Hoàn thành 100%': 1, 'Hoàn thành từ 80% đến dưới 100%': 0.8, 'Hoàn thành từ 60% đến dưới 80%': 0.5, 'Hoàn thành dưới 60%': 0 },
+    QL = { 'Đạt yêu cầu': 1, 'Sai sót cơ bản': 0.8, 'Sai sót nghiêm trọng': 0.5, 'Sản phẩm không sử dụng được': 0 },
+    TL = { 'Đúng hoặc trước thời hạn': 1, 'Chậm dưới 01 ngày': 0.8, 'Chậm từ 01 đến dưới 02 ngày': 0.5, 'Chậm từ 02 ngày trở lên': 0 };
+  var num = function (v) { var x = parseFloat(String(v).replace(',', '.')); return isFinite(x) ? x : 0; }, pad = function (v) { v = String(v).trim(); return /^\d{9,11}$/.test(v) ? ('000' + v).slice(-12) : v; };
+  var PER = {}, snap = makeSheetStore_(ss);
+  snap.all('Periods').forEach(function (p) { var m = String(p.startDate).match(/^(\d{4})-(\d{2})/); if (m && String(p.type) === 'thang' && String(p.status) !== 'khoa') PER[m[1] + '-' + m[2]] = String(p.id); });
+  var books = {}, DATA = [], errs = [];
+  map.forEach(function (row) {
+    try {
+      var book = books[row[1]] || (books[row[1]] = SpreadsheetApp.openById(row[1])), sh = book.getSheetByName(row[2]);
+      if (!sh) { errs.push('không thấy trang ' + row[2]); return; }
+      var groups = {}, seen = {};
+      sh.getDataRange().getDisplayValues().slice(2).forEach(function (r) {
+        if (!String(r[1] || '').trim()) return;
+        var s = String(r[2] || '').trim(), m = s.match(/(\d{1,2})\/(\d{1,2})\/(\d{4})/), mk = '', iso = '';
+        if (m) { iso = m[3] + '-' + ('0' + m[2]).slice(-2) + '-' + ('0' + m[1]).slice(-2); mk = m[3] + '-' + ('0' + m[2]).slice(-2); }
+        else { var m2 = s.match(/T\s*(\d{1,2})\s*\/\s*(\d{4})/i); if (m2) mk = m2[2] + '-' + ('0' + m2[1]).slice(-2); }
+        var pid = mk ? PER[mk] : null; if (!pid) return;
+        var name = String(r[1]).trim().replace(/\s*\n\s*/g, ' '), k = pid + '|' + name + '|' + iso; seen[k] = (seen[k] || 0) + 1; if (seen[k] > 1) name += ' (' + seen[k] + ')';
+        var code = String(r[6] || '').trim(), qty = num(r[10]), o = { name: name, workDate: iso, code: code, qty: qty || '' };
+        if (!code) { o.type = String(r[3] || '').trim(); o.purpose = String(r[4] || '').trim(); }
+        if (r[13] && r[14] && r[15] && (r[13] in HL) && (r[14] in QL) && (r[15] in TL)) { o.h = HL[r[13]]; o.q = QL[r[14]]; o.t = TL[r[15]]; if (String(r[17] || '').trim()) o.note = String(r[17]).trim(); }
+        (groups[pid] || (groups[pid] = [])).push(o);
+      });
+      DATA.push({ id: pad(row[3]), who: row[2], groups: groups });
+    } catch (e) { errs.push(row[2] + ': ' + e.message); }
+  });
+  var readSec = Math.round((Date.now() - t0) / 1000), lock = LockService.getScriptLock();
+  try { lock.waitLock(20000); } catch (e) { return { skipped: 'Máy chủ đang bận ghi, lượt sau sẽ đồng bộ.' }; }
+  try {
+    var store = makeSheetStore_(ss), users = {}, cat = {}, evBy = {}, tasksBy = {}, rev = {}, evd = {}, plans = [], T = { add: 0, upd: 0, same: 0 };
+    store.all('Users').forEach(function (u) { users[pad(u.id)] = 1; });
+    store.all('Catalog').forEach(function (c) { cat[String(c.id)] = 1; });
+    store.all('Evaluations').forEach(function (e) { evBy[String(e.periodId) + '|' + pad(e.userId)] = e; });
+    store.all('Tasks').forEach(function (t) { var k = String(t.evalId); (tasksBy[k] || (tasksBy[k] = [])).push(t); });
+    store.all('Reviews').forEach(function (r) { rev[String(r.id)] = r; });
+    store.all('Evidence').forEach(function (x) { evd[String(x.taskId)] = 1; });
+    DATA.forEach(function (d) {
+      if (!users[d.id]) { errs.push('không thấy người dùng của trang ' + d.who); return; }
+      Object.keys(d.groups).forEach(function (pid) {
+        var ev = evBy[pid + '|' + d.id], ts = ev ? (tasksBy[String(ev.id)] || []) : [], used = {}, add = [], del = [], items = d.groups[pid], match = [];
+        items.forEach(function (x, i) { for (var k = 0; k < ts.length; k++) { var t = ts[k]; if (!used[t.id] && String(t.name) === x.name && String(t.workDate) === x.workDate) { used[t.id] = 1; match[i] = t; break; } } });
+        items.forEach(function (x, i) { if (match[i]) return; for (var k = 0; k < ts.length; k++) { var t = ts[k]; if (!used[t.id] && String(t.name) === x.name) { used[t.id] = 1; match[i] = t; break; } } });
+        var nAdd = 0, nUpd = 0;
+        items.forEach(function (x, i) {
+          if (x.code && !cat[x.code]) return;
+          var t = match[i];
+          if (!t) { add.push(x); nAdd++; return; }
+          var r = rev[String(t.id)], locked = !!r && String(r.lock) === 'Khoá';
+          var chg = String(t.code) !== x.code || (x.qty > 0 && Math.abs(Number(t.qty) - Math.round(x.qty * 100) / 100) > 1e-9) || String(t.workDate) !== x.workDate;
+          var sc = !!x.code && x.h !== undefined && (!locked || Number(r.h) !== x.h || Number(r.q) !== x.q || Number(r.t) !== x.t);
+          if (!chg && !sc) { T.same++; return; }
+          if (evd[String(t.id)] || String(t.feedback || '') || String(t.by || '')) return;
+          var y = x;
+          if (x.h === undefined && locked) { y = {}; Object.keys(x).forEach(function (k) { y[k] = x[k]; }); y.h = Number(r.h); y.q = Number(r.q); y.t = Number(r.t); if (String(r.note || '')) y.note = String(r.note); }
+          del.push(String(t.id)); add.push(y); nUpd++;
+        });
+        if (add.length) plans.push({ d: d, pid: pid, add: add, del: del, nAdd: nAdd, nUpd: nUpd });
+      });
+    });
+    var batch = plans.slice(0, KPI_TV.maxPlans), done = 0;
+    if (batch.length) {
+      batch.forEach(function (p) { p.del.forEach(function (id) { store.remove('Tasks', id); if (rev[id]) store.remove('Reviews', id); }); });
+      SpreadsheetApp.flush();
+      var core = KPI_createCore(makeSheetStore_(ss), makeEnv_());
+      for (var i = 0; i < batch.length; i++) { core.pp2Import(batch[i].d.id, batch[i].pid, batch[i].add); T.add += batch[i].nAdd; T.upd += batch[i].nUpd; done++; }
+      core.pp2Migrate();
+    }
+    var remain = plans.length - done, text = 'Thêm ' + T.add + ', cập nhật ' + T.upd + ' dòng trên ' + done + ' phiếu' + (remain ? '; còn ' + remain + ' phiếu chờ lượt sau' : '') + (errs.length ? '; lỗi: ' + errs.slice(0, 3).join(', ') : '') + ' (đọc ' + map.length + ' trang trong ' + readSec + ' giây)';
+    if (mark) mark(text);
+    return { add: T.add, upd: T.upd, done: done, remain: remain, errs: errs, text: text };
+  } finally { lock.releaseLock(); }
 }

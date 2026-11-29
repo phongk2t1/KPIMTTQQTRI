@@ -149,3 +149,6 @@ h1, h2, h3, h4, p { margin: 0; }
 
 .x-hb.wide .rw { grid-template-columns: minmax(180px, 52%) 1fr auto; }
 .x-donut .t { font-size: 8.5px; }
+
+/* Khi hiện trong khung của phần mềm KPI */
+.x-emb body { background: #eef4fd; } .x-emb .x-wrap { padding: 0 14px 40px; } .x-emb .x-top { border-radius: 14px 14px 0 0; } .x-emb .x-top .in { padding: 8px 14px; }

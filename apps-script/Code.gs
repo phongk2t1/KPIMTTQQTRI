@@ -245,7 +245,7 @@ function doGet() {
 /* Các thao tác chỉ đọc không cần xếp hàng chờ khoá: nhiều người đăng nhập, xem phiếu cùng lúc vẫn chạy song song.
  * Chỉ thao tác ghi mới lấy khoá để hai lượt ghi không chen nhau. */
 var KPI_READ_ACTIONS = { login: 1, bootstrap: 1, overview: 1, stats: 1, getEvaluation: 1, tasksFrom: 1, adminList: 1,
-  evidenceGet: 1, evidenceSources: 1, assignBoard: 1, tvBoard: 1, leaderBoard: 1, leaderProfile: 1, pp2Get: 1, pp2List: 1, libraryFind: 1, adminLibraryList: 1, rating: 1, catalog: 1 };
+  evidenceGet: 1, evidenceSources: 1, assignBoard: 1, tvBoard: 1, adminLinkSync: 1, leaderBoard: 1, leaderProfile: 1, pp2Get: 1, pp2List: 1, libraryFind: 1, adminLibraryList: 1, rating: 1, catalog: 1 };
 
 function doPost(e) {
   var req;
@@ -261,6 +261,7 @@ function doPost(e) {
     var ss = getSpreadsheet_(), env = makeEnv_();
     env.usage = usageEnv_(ss); // nhật ký sử dụng
     env.locked = !!lock;       // chỉ gộp nhật ký cũ khi đang giữ khoá ghi
+    env.linkSync = function (o) { return KPI_linkSync_(ss, o); }; // Quản trị › Cập nhật KPI từ link (tự giữ khoá ghi trong lúc ghi)
     var core = KPI_createCore(makeSheetStore_(ss), env);
     return json_(core.handle(req));
   } catch (x) {
@@ -462,4 +463,114 @@ function resetAllPasswords() {
 function upgradeSheets() {
   ensureSheets_(getSpreadsheet_());
   Logger.log('ĐÃ KIỂM TRA XONG các trang tính.');
+}
+
+/* ---------- Cập nhật KPI từ các bảng kê khai của đơn vị (Quản trị › Cập nhật KPI từ link) ----------
+ * o.sources: danh sách nguồn quản trị khai trong phần mềm, mỗi nguồn = { unit, book (mã bảng tính), tab (tên trang của cán bộ), userId (CCCD) }.
+ * Mỗi lượt gọi xử lý một đoạn nguồn bắt đầu từ o.from và trả về next để trình duyệt gọi tiếp; o.write = false thì chỉ rà soát, không ghi.
+ * Quy tắc: mỗi dòng vào đúng kỳ tháng theo ngày; dòng không ngày hoặc kỳ đã khoá thì bỏ qua; việc mới thì thêm; việc đổi mã, số lượng, ngày
+ * hoặc điểm chấm thì ghi lại; việc đã có minh chứng, phản hồi hoặc do cấp trên giao thì giữ nguyên; dòng chỉ có ở phần mềm thì GIỮ, không xoá.
+ * Đọc nguồn không giữ khoá; chỉ giữ khoá trong lúc ghi để người đang dùng phần mềm không phải chờ lâu. */
+var KPI_LINK = { readMs: 12000, maxTabs: 12, maxPlans: 12 }; // mỗi lượt: đọc tối đa 12 giây / 12 trang, ghi tối đa khoảng 12 phiếu để không giữ khoá lâu
+function KPI_linkSync_(ss, o) {
+  var all = o.sources || [], from = Math.max(0, Number(o.from) || 0), write = !!o.write, t0 = Date.now();
+  var HL = { 'Hoàn thành 100%': 1, 'Hoàn thành từ 80% đến dưới 100%': 0.8, 'Hoàn thành từ 60% đến dưới 80%': 0.5, 'Hoàn thành dưới 60%': 0 },
+    QL = { 'Đạt yêu cầu': 1, 'Sai sót cơ bản': 0.8, 'Sai sót nghiêm trọng': 0.5, 'Sản phẩm không sử dụng được': 0 },
+    TL = { 'Đúng hoặc trước thời hạn': 1, 'Chậm dưới 01 ngày': 0.8, 'Chậm từ 01 đến dưới 02 ngày': 0.5, 'Chậm từ 02 ngày trở lên': 0 };
+  var num = function (v) { var x = parseFloat(String(v).replace(',', '.')); return isFinite(x) ? x : 0; }, pad = function (v) { v = String(v).trim(); return /^\d{9,11}$/.test(v) ? ('000' + v).slice(-12) : v; };
+  var PER = {}, snap = makeSheetStore_(ss);
+  snap.all('Periods').forEach(function (p) { var m = String(p.startDate).match(/^(\d{4})-(\d{2})/); if (m && String(p.type) === 'thang' && String(p.status) !== 'khoa') PER[m[1] + '-' + m[2]] = String(p.id); });
+  var mapped = {}; all.forEach(function (s) { (mapped[s.book] || (mapped[s.book] = {}))[s.tab] = 1; });
+  /* 1. Đọc các trang nguồn của đoạn này (không giữ khoá) */
+  var books = {}, DATA = [], unmapped = [], i = from;
+  for (; i < all.length && (i === from || (Date.now() - t0 < KPI_LINK.readMs && i - from < KPI_LINK.maxTabs)); i++) {
+    var s = all[i], d = { i: i, id: pad(s.userId), unit: s.unit, tab: s.tab, groups: {}, rows: 0, add: 0, upd: 0, same: 0, noDate: 0, badCode: 0, kept: 0, err: '' };
+    DATA.push(d);
+    try {
+      var book = books[s.book];
+      if (!book) {
+        book = books[s.book] = SpreadsheetApp.openById(s.book);
+        book.getSheets().forEach(function (x) { var n = x.getName(); if (/^[ĐD]c\s/i.test(n) && !mapped[s.book][n]) unmapped.push({ unit: s.unit, tab: n }); });
+      }
+      var sh = book.getSheetByName(s.tab);
+      if (!sh) { // trang bị đổi tên hoặc đã xoá: gợi ý các trang của bảng tính này chưa được khai
+        var free = book.getSheets().map(function (x) { return x.getName(); }).filter(function (n) { return !mapped[s.book][n]; });
+        d.err = 'Không thấy trang “' + s.tab + '” trong bảng tính nguồn (có thể đã đổi tên).' + (free.length ? ' Các trang chưa khai của bảng tính này: ' + free.join(', ') + '.' : '');
+        continue;
+      }
+      var seen = {};
+      sh.getDataRange().getDisplayValues().slice(2).forEach(function (r) {
+        if (!String(r[1] || '').trim()) return;
+        d.rows++;
+        var v = String(r[2] || '').trim(), m = v.match(/(\d{1,2})\/(\d{1,2})\/(\d{4})/), mk = '', iso = '';
+        if (m) { iso = m[3] + '-' + ('0' + m[2]).slice(-2) + '-' + ('0' + m[1]).slice(-2); mk = m[3] + '-' + ('0' + m[2]).slice(-2); }
+        else { var m2 = v.match(/T\s*(\d{1,2})\s*\/\s*(\d{4})/i); if (m2) mk = m2[2] + '-' + ('0' + m2[1]).slice(-2); }
+        var pid = mk ? PER[mk] : null; if (!pid) { d.noDate++; return; }
+        var name = String(r[1]).trim().replace(/\s*\n\s*/g, ' '), k = pid + '|' + name + '|' + iso; seen[k] = (seen[k] || 0) + 1; if (seen[k] > 1) name += ' (' + seen[k] + ')';
+        var code = String(r[6] || '').trim(), qty = num(r[10]), x = { name: name, workDate: iso, code: code, qty: qty || '' };
+        if (!code) { x.type = String(r[3] || '').trim(); x.purpose = String(r[4] || '').trim(); }
+        if (r[13] && r[14] && r[15] && (r[13] in HL) && (r[14] in QL) && (r[15] in TL)) { x.h = HL[r[13]]; x.q = QL[r[14]]; x.t = TL[r[15]]; if (String(r[17] || '').trim()) x.note = String(r[17]).trim(); }
+        (d.groups[pid] || (d.groups[pid] = [])).push(x);
+      });
+    } catch (e) { d.err = 'Không đọc được nguồn: ' + e.message; }
+  }
+  var next = i, lock = null;
+  /* 2. So với phần mềm; có ghi thì giữ khoá từ lúc so đến lúc ghi xong */
+  if (write) {
+    lock = LockService.getScriptLock();
+    try { lock.waitLock(25000); } catch (e) { throw new Error('Máy chủ đang bận ghi dữ liệu, vui lòng bấm lại sau ít giây.'); }
+  }
+  try {
+    var store = write ? makeSheetStore_(ss) : snap, users = {}, cat = {}, evBy = {}, tasksBy = {}, rev = {}, evd = {};
+    store.all('Users').forEach(function (u) { users[pad(u.id)] = String(u.fullName); });
+    store.all('Catalog').forEach(function (c) { cat[String(c.id)] = 1; });
+    store.all('Evaluations').forEach(function (e) { evBy[String(e.periodId) + '|' + pad(e.userId)] = e; });
+    store.all('Tasks').forEach(function (t) { var k = String(t.evalId); (tasksBy[k] || (tasksBy[k] = [])).push(t); });
+    store.all('Reviews').forEach(function (r) { rev[String(r.id)] = r; });
+    store.all('Evidence').forEach(function (x) { evd[String(x.taskId)] = 1; });
+    DATA.forEach(function (d) {
+      d.plans = []; d.name = users[d.id] || '';
+      if (d.err) return;
+      if (!d.name) { d.err = 'Không thấy người dùng có CCCD ' + d.id + ' trong phần mềm.'; return; }
+      Object.keys(d.groups).forEach(function (pid) {
+        var ev = evBy[pid + '|' + d.id], ts = ev ? (tasksBy[String(ev.id)] || []) : [], used = {}, add = [], del = [], items = d.groups[pid], match = [];
+        items.forEach(function (x, i) { for (var k = 0; k < ts.length; k++) { var t = ts[k]; if (!used[t.id] && String(t.name) === x.name && String(t.workDate) === x.workDate) { used[t.id] = 1; match[i] = t; break; } } });
+        items.forEach(function (x, i) { if (match[i]) return; for (var k = 0; k < ts.length; k++) { var t = ts[k]; if (!used[t.id] && String(t.name) === x.name) { used[t.id] = 1; match[i] = t; break; } } });
+        var nAdd = 0, nUpd = 0;
+        items.forEach(function (x, i) {
+          if (x.code && !cat[x.code]) { d.badCode++; return; }
+          var t = match[i];
+          if (!t) { add.push(x); nAdd++; return; }
+          var r = rev[String(t.id)], locked = !!r && String(r.lock) === 'Khoá';
+          var chg = String(t.code) !== x.code || (x.qty > 0 && Math.abs(Number(t.qty) - Math.round(x.qty * 100) / 100) > 1e-9) || String(t.workDate) !== x.workDate;
+          var sc = !!x.code && x.h !== undefined && (!locked || Number(r.h) !== x.h || Number(r.q) !== x.q || Number(r.t) !== x.t);
+          if (!chg && !sc) { d.same++; return; }
+          if (evd[String(t.id)] || String(t.feedback || '') || String(t.by || '')) { d.kept++; return; }
+          var y = x;
+          if (x.h === undefined && locked) { y = {}; Object.keys(x).forEach(function (k) { y[k] = x[k]; }); y.h = Number(r.h); y.q = Number(r.q); y.t = Number(r.t); if (String(r.note || '')) y.note = String(r.note); }
+          del.push(String(t.id)); add.push(y); nUpd++;
+        });
+        d.add += nAdd; d.upd += nUpd;
+        if (add.length) d.plans.push({ pid: pid, add: add, del: del });
+      });
+    });
+    /* 3. Ghi: xoá bản cũ của các việc có thay đổi rồi nạp lại theo nguồn. Hết giờ thì dừng trước người kế tiếp, lượt sau làm tiếp từ người đó. */
+    if (write) {
+      var todo = [], nPlans = 0;
+      for (var k = 0; k < DATA.length; k++) {
+        if (todo.length && nPlans + DATA[k].plans.length > KPI_LINK.maxPlans) { next = DATA[k].i; DATA = DATA.slice(0, k); break; }
+        todo.push(DATA[k]); nPlans += DATA[k].plans.length;
+      }
+      if (nPlans) {
+        todo.forEach(function (d) { d.plans.forEach(function (p) { p.del.forEach(function (id) { store.remove('Tasks', id); if (rev[id]) store.remove('Reviews', id); }); }); });
+        SpreadsheetApp.flush();
+        var core = KPI_createCore(makeSheetStore_(ss), makeEnv_());
+        todo.forEach(function (d) { d.plans.forEach(function (p) { core.pp2Import(d.id, p.pid, p.add); }); });
+        core.pp2Migrate();
+        SpreadsheetApp.flush();
+      }
+    }
+  } finally { if (lock) lock.releaseLock(); }
+  return { next: next, total: all.length, write: write, unmapped: unmapped, secs: Math.round((Date.now() - t0) / 1000),
+    people: DATA.map(function (d) { return { tab: d.tab, unit: d.unit, name: d.name, rows: d.rows, add: d.add, upd: d.upd, same: d.same, noDate: d.noDate, badCode: d.badCode, kept: d.kept, err: d.err }; }) };
 }

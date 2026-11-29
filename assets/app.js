@@ -138,7 +138,7 @@
   function navOpen() { try { return JSON.parse(localStorage.getItem('kpi_nav') || '{}') || {}; } catch (e) { return {}; } }
   function navItems() {
     var u = S.user, items = [['tongquan', 'Tổng quan']];
-    if (S.hasReports || u.isAdmin) items.push(['ldtong', 'Toàn cơ quan'], ['ldcanbo', 'Khối lượng theo cán bộ'], ['ldhoso', 'Hồ sơ cán bộ'], ['kpild', 'KPI lãnh đạo (8 công cụ)']); // nhóm DASHBOARD LÃNH ĐẠO; mục cuối hiện trang kpi-lanh-dao.html trong khung
+    if (S.hasReports || u.isAdmin) items.push(['ldtong', 'Toàn cơ quan'], ['ldcanbo', 'Khối lượng theo cán bộ'], ['ldhoso', 'Hồ sơ cán bộ'], ['kpild', 'KPI lãnh đạo (15 công cụ)']); // nhóm DASHBOARD LÃNH ĐẠO; mục cuối hiện trang kpi-lanh-dao.html trong khung
     if (u.selfEval) items.push(['tudanhgia', 'Tự đánh giá']);
     if (S.canAssign) items.push(['giaoviec', 'Giao việc']);
     if (S.hasReports) items.push(['duyet', 'Đánh giá cấp dưới']);
@@ -287,7 +287,7 @@
         setEval(d2);
         return;
       }
-      else if (route === 'kpild') html = '<iframe src="kpi-lanh-dao.html' + (location.search ? location.search + '&' : '?') + 'khung=1" title="KPI lãnh đạo – 8 công cụ" style="display:block;width:100%;height:calc(100vh - 96px);min-height:560px;border:0;border-radius:16px;background:#eef4fd"></iframe>'; // trang riêng kpi-lanh-dao.html hiện ngay trong khung phần mềm
+      else if (route === 'kpild') html = '<iframe src="kpi-lanh-dao.html' + (location.search ? location.search + '&' : '?') + 'khung=1" title="KPI lãnh đạo – 15 công cụ" style="display:block;width:100%;height:calc(100vh - 96px);min-height:560px;border:0;border-radius:16px;background:#eef4fd"></iframe>'; // trang riêng kpi-lanh-dao.html hiện ngay trong khung phần mềm
       else if (route === 'ldtong') html = ldOrgHtml(await ldData());
       else if (route === 'ldcanbo') html = ldStaffHtml(await ldData());
       else if (route === 'ldhoso') { var ld3 = await Promise.all([ldData(), ldProfile(arg)]); html = ldProfileHtml(ld3[0], ld3[1]); }

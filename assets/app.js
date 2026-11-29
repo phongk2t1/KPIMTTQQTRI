@@ -3122,28 +3122,44 @@
    * Máy chủ đọc các bảng kê khai của đơn vị và ghi vào phần mềm theo từng lượt ngắn; trang này gọi nối tiếp các lượt và cộng dồn kết quả. */
   function lkUser(id) { return ADMIN.users.filter(function (u) { return u.id === id; })[0] || null; }
   function lkSum(people) {
-    var t = { n: people.length, rows: 0, add: 0, upd: 0, same: 0, noDate: 0, badCode: 0, kept: 0, err: 0 };
-    people.forEach(function (p) { ['rows', 'add', 'upd', 'same', 'noDate', 'badCode', 'kept'].forEach(function (k) { t[k] += p[k] || 0; }); if (p.err) t.err++; });
+    var t = { n: people.length, rows: 0, add: 0, upd: 0, same: 0, noDate: 0, badCode: 0, kept: 0, del: 0, delScored: 0, keepLink: 0, keepOther: 0, err: 0 };
+    people.forEach(function (p) { Object.keys(t).forEach(function (k) { if (k !== 'n' && k !== 'err') t[k] += p[k] || 0; }); if (p.err) t.err++; });
     return t;
   }
   function lkText(R) {
-    var t = lkSum(R.people);
-    return (R.write ? 'Đã thêm ' : 'Sẽ thêm ') + fmt(t.add) + ' việc, ' + (R.write ? 'ghi lại ' : 'sẽ ghi lại ') + fmt(t.upd) + ' việc có thay đổi; ' + fmt(t.same) + ' việc đã khớp; đọc ' + t.n + ' trang, ' + fmt(t.rows) + ' dòng' +
+    var t = lkSum(R.people), w = R.mode === 'write' || R.mode === 'del';
+    if (R.mode === 'del' || R.mode === 'delcheck') return (w ? 'Đã xoá ' : 'Sẽ xoá ') + fmt(t.del) + ' việc không còn trên link' + (t.delScored ? ' (trong đó ' + fmt(t.delScored) + ' việc đã chấm)' : '') + '; giữ ' + fmt(t.keepLink) + ' việc còn trên link dưới dạng dòng không ngày' +
+      (t.keepOther ? ', giữ ' + fmt(t.keepOther) + ' việc có minh chứng, phản hồi hoặc do cấp trên giao' : '') + '; đọc ' + t.n + ' trang' + (t.err ? '; ' + t.err + ' trang lỗi (không đụng tới)' : '') + '.';
+    return (w ? 'Đã thêm ' : 'Sẽ thêm ') + fmt(t.add) + ' việc, ' + (w ? 'ghi lại ' : 'sẽ ghi lại ') + fmt(t.upd) + ' việc có thay đổi; ' + fmt(t.same) + ' việc đã khớp; đọc ' + t.n + ' trang, ' + fmt(t.rows) + ' dòng' +
       (t.noDate ? '; ' + fmt(t.noDate) + ' dòng không ngày hoặc kỳ đã khoá' : '') + (t.badCode ? '; ' + fmt(t.badCode) + ' dòng sai mã sản phẩm' : '') + (t.kept ? '; ' + fmt(t.kept) + ' việc giữ nguyên vì đã có minh chứng, phản hồi hoặc do cấp trên giao' : '') + (t.err ? '; ' + t.err + ' trang lỗi' : '') + '.';
   }
+  var LK_DOING = { check: 'Đang rà soát', write: 'Đang cập nhật', delcheck: 'Đang rà soát việc không còn trên link', del: 'Đang xoá' }, LK_DONE = { check: 'Rà soát xong (chưa ghi gì). ', write: 'Cập nhật xong. ', delcheck: 'Rà soát xong (chưa xoá gì). ', del: 'Xoá xong. ' };
   function lkRunHtml() {
     var R = LK.run, last = LK.d.last, out = '';
-    if (!R) return last && last.at ? '<p class="muted small" style="margin:10px 0 0">Lần cập nhật gần nhất: <b>' + h(ftime(last.at)) + '</b>' + (last.by ? ' bởi ' + h(last.by) : '') + '. ' + h(last.text) + '</p>' : '<p class="muted small" style="margin:10px 0 0">Chưa cập nhật lần nào từ trang này.</p>';
-    var pct = R.total ? Math.round(R.next / R.total * 100) : 0, t = lkSum(R.people), doing = R.busy ? LK.d.sources[R.next] : null;
+    if (!R) return last && last.at ? '<p class="muted small" style="margin:10px 0 0">Lần chạy gần nhất: <b>' + h(ftime(last.at)) + '</b>' + (last.by ? ' bởi ' + h(last.by) : '') + '. ' + h(last.text) + '</p>' : '<p class="muted small" style="margin:10px 0 0">Chưa chạy lần nào từ trang này.</p>';
+    var pct = R.total ? Math.round(R.next / R.total * 100) : 0, t = lkSum(R.people), doing = R.busy ? LK.d.sources[R.next] : null, isDel = R.mode === 'del' || R.mode === 'delcheck', w = R.mode === 'write' || R.mode === 'del', clean = !R.busy && !R.fail && !R.stop;
     out += '<div style="margin:14px 0 6px;display:flex;gap:10px;align-items:center"><div class="bar" style="flex:1;height:14px"><i class="s-fill" style="width:' + pct + '%"></i></div><b style="min-width:92px;text-align:right">' + R.next + ' / ' + R.total + ' trang</b></div>';
-    out += '<p style="margin:0 0 10px">' + (R.busy ? (R.write ? 'Đang cập nhật' : 'Đang rà soát') + (doing ? ': <b>' + h(doing.unit) + ' › ' + h(doing.tab) + '</b>…' : '…') + (R.wait ? ' <span class="muted">(' + h(R.wait) + ')</span>' : '')
-      : R.fail ? '<b style="color:var(--bad,#b91c1c)">Dừng vì lỗi: ' + h(R.fail) + '</b> Bấm lại nút để chạy tiếp; những trang đã xong không bị ghi trùng.'
-      : R.stop ? '<b>Đã dừng theo yêu cầu.</b> ' + h(lkText(R)) : '<b>' + (R.write ? 'Cập nhật xong. ' : 'Rà soát xong (chưa ghi gì). ') + '</b>' + h(lkText(R))) + '</p>';
-    if (!R.busy && !R.write && !R.fail && !R.stop && t.add + t.upd > 0) out += '<div class="actions" style="margin-bottom:10px"><button class="btn primary" data-act="lkGo" data-w="1">Ghi ' + fmt(t.add + t.upd) + ' thay đổi này vào phần mềm</button></div>';
+    out += '<p style="margin:0 0 10px">' + (R.busy ? LK_DOING[R.mode] + (doing ? ': <b>' + h(doing.unit) + ' › ' + h(doing.tab) + '</b>…' : '…') + (R.wait ? ' <span class="muted">(' + h(R.wait) + ')</span>' : '')
+      : R.fail ? '<b style="color:#b91c1c">Dừng vì lỗi: ' + h(R.fail) + '</b> Bấm lại nút để chạy tiếp; những trang đã xong không bị làm lại.'
+      : R.stop ? '<b>Đã dừng theo yêu cầu.</b> ' + h(lkText(R)) : '<b>' + LK_DONE[R.mode] + '</b>' + h(lkText(R))) + '</p>';
+    if (clean && R.mode === 'check' && t.add + t.upd > 0) out += '<div class="actions" style="margin-bottom:10px"><button class="btn primary" data-act="lkGo" data-m="write">Ghi ' + fmt(t.add + t.upd) + ' thay đổi này vào phần mềm</button></div>';
+    if (clean && R.mode === 'delcheck' && t.del > 0) out += '<div class="actions" style="margin-bottom:10px"><button class="btn danger" data-act="lkGo" data-m="del">Xoá ' + fmt(t.del) + ' việc dưới đây khỏi phần mềm</button><span class="muted small">Xoá rồi không lấy lại được. Xem kỹ danh sách trước khi bấm.</span></div>';
     if (R.unmapped.length) out += '<div style="margin:0 0 10px;padding:10px 12px;border-radius:12px;background:#fff7ed;border:1px solid #fed7aa"><b>' + R.unmapped.length + ' trang cán bộ có trong bảng tính nguồn nhưng chưa khai</b> (chưa được cập nhật): ' +
       R.unmapped.map(function (u, i) { return '<button class="btn sm" data-act="lkPick" data-i="' + i + '" style="margin:2px">' + h(u.unit + ' › ' + u.tab) + ' +</button>'; }).join('') + '<div class="muted small">Bấm một trang để khai nguồn cho trang đó ở bảng bên dưới.</div></div>';
-    var ps = R.people.slice().sort(function (a, b) { return (b.err ? 1 : 0) - (a.err ? 1 : 0) || (b.add + b.upd) - (a.add + a.upd); });
-    if (ps.length) out += '<div class="tbl-wrap" style="max-height:52vh;overflow:auto"><table class="tbl"><thead><tr><th>Đơn vị</th><th>Trang</th><th>Cán bộ</th><th class="num">Dòng nguồn</th><th class="num">' + (R.write ? 'Đã thêm' : 'Sẽ thêm') + '</th><th class="num">' + (R.write ? 'Đã ghi lại' : 'Sẽ ghi lại') + '</th><th class="num">Đã khớp</th><th class="num">Bỏ qua</th><th>Ghi chú</th></tr></thead><tbody>' +
+    var ps = R.people.slice().sort(function (a, b) { return (b.err ? 1 : 0) - (a.err ? 1 : 0) || (isDel ? b.del - a.del : (b.add + b.upd) - (a.add + a.upd)); });
+    if (isDel) {
+      if (R.mode === 'delcheck') {
+        var rows = [];
+        R.people.forEach(function (p) { (p.list || []).forEach(function (x) { rows.push('<tr><td>' + h(p.unit) + '</td><td>' + h(p.name) + '</td><td>' + h(x.p) + '</td><td>' + h(x.date ? x.date.split('-').reverse().join('/') : '') + '</td><td>' + h(x.code) + '</td><td>' + (x.sc ? '<span class="badge b-amber">đã chấm</span>' : '') + '</td><td>' + h(x.name) + '</td></tr>'); }); });
+        if (rows.length) out += '<h3 style="margin:10px 0 6px">Các việc sẽ xoá (' + fmt(t.del) + ')' + (rows.length < t.del ? ' – hiện ' + rows.length + ' việc đầu' : '') + '</h3><div class="tbl-wrap" style="max-height:46vh;overflow:auto;margin-bottom:12px"><table class="tbl"><thead><tr><th>Đơn vị</th><th>Cán bộ</th><th>Kỳ</th><th>Ngày</th><th>Mã</th><th></th><th>Nội dung công việc</th></tr></thead><tbody>' + rows.join('') + '</tbody></table></div>';
+      }
+      ps = ps.filter(function (p) { return p.err || p.del || p.keepLink || p.keepOther; });
+      if (ps.length) out += '<div class="tbl-wrap" style="max-height:40vh;overflow:auto"><table class="tbl"><thead><tr><th>Đơn vị</th><th>Trang</th><th>Cán bộ</th><th class="num">' + (w ? 'Đã xoá' : 'Sẽ xoá') + '</th><th class="num">Trong đó đã chấm</th><th class="num">Giữ: còn trên link (không ngày)</th><th class="num">Giữ: minh chứng, phản hồi, được giao</th><th>Ghi chú</th></tr></thead><tbody>' +
+        ps.map(function (p) { return '<tr><td>' + h(p.unit) + '</td><td>' + h(p.tab) + '</td><td>' + h(p.name) + '</td><td class="num">' + (p.del ? '<b>' + fmt(p.del) + '</b>' : '0') + '</td><td class="num">' + (p.delScored || '') + '</td><td class="num">' + (p.keepLink || '') + '</td><td class="num">' + (p.keepOther || '') + '</td><td class="small">' + (p.err ? '<span class="badge b-red">Lỗi</span> ' + h(p.err) : '') + '</td></tr>'; }).join('') +
+        '</tbody><tfoot><tr><th colspan="3">Cộng</th><th class="num">' + fmt(t.del) + '</th><th class="num">' + fmt(t.delScored) + '</th><th class="num">' + fmt(t.keepLink) + '</th><th class="num">' + fmt(t.keepOther) + '</th><th></th></tr></tfoot></table></div>';
+      return out;
+    }
+    if (ps.length) out += '<div class="tbl-wrap" style="max-height:52vh;overflow:auto"><table class="tbl"><thead><tr><th>Đơn vị</th><th>Trang</th><th>Cán bộ</th><th class="num">Dòng nguồn</th><th class="num">' + (w ? 'Đã thêm' : 'Sẽ thêm') + '</th><th class="num">' + (w ? 'Đã ghi lại' : 'Sẽ ghi lại') + '</th><th class="num">Đã khớp</th><th class="num">Bỏ qua</th><th>Ghi chú</th></tr></thead><tbody>' +
       ps.map(function (p) {
         var skip = p.noDate + p.badCode + p.kept, note = p.err ? '<span class="badge b-red">Lỗi</span> ' + h(p.err) : [p.noDate ? p.noDate + ' không ngày / kỳ khoá' : '', p.badCode ? p.badCode + ' sai mã' : '', p.kept ? p.kept + ' giữ nguyên' : ''].filter(Boolean).join(' · ');
         return '<tr><td>' + h(p.unit) + '</td><td>' + h(p.tab) + '</td><td>' + h(p.name) + '</td><td class="num">' + fmt(p.rows) + '</td><td class="num">' + (p.add ? '<b>' + fmt(p.add) + '</b>' : '0') + '</td><td class="num">' + (p.upd ? '<b>' + fmt(p.upd) + '</b>' : '0') + '</td><td class="num">' + fmt(p.same) + '</td><td class="num">' + (skip || '') + '</td><td class="small">' + note + '</td></tr>';
@@ -3151,9 +3167,10 @@
     return out;
   }
   function lkBtns() {
-    var busy = LK.run && LK.run.busy, none = !LK.d.sources.length || !LK.d.ready;
+    var busy = LK.run && LK.run.busy, off = !LK.d.sources.length || !LK.d.ready ? ' disabled' : '';
     return busy ? '<button class="btn warn" data-act="lkStop">Dừng</button>'
-      : '<button class="btn primary" data-act="lkGo" data-w="1"' + (none ? ' disabled' : '') + '>Cập nhật KPI từ link</button><button class="btn" data-act="lkGo" data-w=""' + (none ? ' disabled' : '') + '>Chỉ rà soát, chưa ghi</button>';
+      : '<button class="btn primary" data-act="lkGo" data-m="write"' + off + '>Cập nhật KPI từ link</button><button class="btn" data-act="lkGo" data-m="check"' + off + '>Chỉ rà soát, chưa ghi</button>' +
+        '<button class="btn" data-act="lkGo" data-m="delcheck"' + off + ' style="margin-left:auto;color:#b91c1c;border-color:#fecaca">Xoá theo link…</button>';
   }
   function lkDraw() { var a = $('#lkRun'), b = $('#lkBtns'); if (a) a.innerHTML = lkRunHtml(); if (b) b.innerHTML = lkBtns(); }
   function lkSrcHtml() {
@@ -3176,17 +3193,20 @@
   function linkHtml() {
     return '<div class="card"><h2>Cập nhật KPI từ link</h2><p class="muted small">Đọc các bảng kê khai KPI của đơn vị rồi đưa vào cơ sở dữ liệu của phần mềm: việc mới thì <b>thêm</b>; việc đổi mã sản phẩm, số lượng, ngày hoặc điểm chấm thì <b>ghi lại</b>; việc đã khớp thì bỏ qua. ' +
       'Dòng không có ngày hoặc thuộc kỳ đã khoá không được nhập. Việc đã có minh chứng, phản hồi hoặc do cấp trên giao được giữ nguyên. <b>Không xoá</b> việc nào đang có trong phần mềm. Bấm nhiều lần không sinh dòng trùng.</p>' +
+      '<p class="muted small"><b>Xoá theo link…</b> là việc riêng, chỉ làm khi anh/chị muốn phần mềm khớp hẳn với link: nút này trước hết liệt kê những việc đang có ở phần mềm nhưng không còn trên link (trong các tháng mà trang của cán bộ có dòng), xem xong mới có nút xoá. Nên bấm <b>Cập nhật KPI từ link</b> trước rồi mới xoá.</p>' +
       (LK.d.ready ? '' : '<p><span class="badge b-amber">Chạy thử trên máy</span> Máy này không đọc được bảng tính nguồn; nút cập nhật chỉ chạy trên máy chủ thật.</p>') +
       '<div class="actions" id="lkBtns">' + lkBtns() + '</div><div id="lkRun">' + lkRunHtml() + '</div></div>' + lkSrcHtml();
   }
   ACT.lkStop = function () { if (LK.run) { LK.run.stop = true; LK.run.wait = 'sẽ dừng sau lượt đang chạy'; lkDraw(); } };
   ACT.lkGo = async function (el) {
     if (LK.run && LK.run.busy) return;
-    var write = !!el.dataset.w, R = LK.run = { write: write, next: 0, total: LK.d.sources.length, people: [], unmapped: [], busy: true, stop: false, fail: '', wait: '' }, tries = 0;
+    var mode = el.dataset.m || 'check', write = mode === 'write' || mode === 'del';
+    if (mode === 'del') { var n0 = LK.run ? lkSum(LK.run.people).del : 0; if (!confirm('Xoá ' + fmt(n0) + ' việc không còn trên link khỏi phần mềm? Việc này không lấy lại được.')) return; }
+    var R = LK.run = { mode: mode, next: 0, total: LK.d.sources.length, people: [], unmapped: [], busy: true, stop: false, fail: '', wait: '' }, tries = 0;
     lkDraw();
     while (R.next < R.total && !R.stop) {
       try {
-        var r = await api('adminLinkSync', { from: R.next, write: write });
+        var r = await api('adminLinkSync', { from: R.next, mode: mode });
         tries = 0; R.wait = '';
         R.people = R.people.concat(r.people); R.total = r.total;
         r.unmapped.forEach(function (u) { if (!R.unmapped.some(function (x) { return x.unit === u.unit && x.tab === u.tab; })) R.unmapped.push(u); });
@@ -3203,7 +3223,7 @@
     R.busy = false;
     if (write && !R.fail && R.people.length) { try { LK.d.last = await api('adminLinkDone', { text: (R.stop ? 'Dừng giữa chừng. ' : '') + lkText(R) }); } catch (e) { /* không ghi được mốc thì kết quả vẫn đã vào phần mềm */ } }
     lkDraw();
-    if (!R.fail && !R.stop) toast(write ? 'Đã cập nhật KPI từ link.' : 'Rà soát xong.');
+    if (!R.fail && !R.stop) toast(mode === 'write' ? 'Đã cập nhật KPI từ link.' : mode === 'del' ? 'Đã xoá theo link.' : 'Rà soát xong.');
   };
   async function lkSave(el, list, okMsg) {
     await run(el, async function () { LK.d = Object.assign(LK.d, await api('adminLinkSources', { sources: list })); LK.add = null; toast(okMsg); await render(); });

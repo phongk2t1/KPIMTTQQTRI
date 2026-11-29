@@ -2286,12 +2286,13 @@ function KPI_createCore(store, env) {
     }
     return { sources: linkSources(), last: linkLast(), ready: !!env.linkSync };
   };
-  /** Một lượt: d.from = vị trí nguồn bắt đầu, d.write = true thì ghi (false: chỉ rà soát). Trả next để gọi tiếp; next >= total là xong. */
+  /** Một lượt: d.from = vị trí nguồn bắt đầu; d.mode = check (rà soát cập nhật) | write (cập nhật) | delcheck (rà soát xoá theo link) | del (xoá theo link). Trả next để gọi tiếp; next >= total là xong. */
   A.adminLinkSync = function (me, d) {
     if (!env.linkSync) err('Máy này không đọc được bảng tính nguồn; chức năng chỉ chạy trên máy chủ thật.');
     var src = linkSources();
     if (!src.length) err('Chưa khai nguồn nào.');
-    return env.linkSync({ sources: src, from: Math.max(0, Math.round(num(d.from))), write: !!d.write });
+    var mode = ['check', 'write', 'delcheck', 'del'].indexOf(str(d.mode)) >= 0 ? str(d.mode) : 'check';
+    return env.linkSync({ sources: src, from: Math.max(0, Math.round(num(d.from))), mode: mode });
   };
   /** Ghi lại kết quả lượt cập nhật vừa xong để lần sau mở trang thấy ngay. */
   A.adminLinkDone = function (me, d) {

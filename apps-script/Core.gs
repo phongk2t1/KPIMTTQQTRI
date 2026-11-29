@@ -1246,7 +1246,21 @@ function KPI_createCore(store, env) {
   /* ---------- Dashboard lãnh đạo (chỉ đọc) ----------
    * Quản trị xem toàn cơ quan; người có cấp dưới xem cây mình phụ trách (kể cả người được quản lý vượt cấp).
    * Máy chủ trả danh sách người và công việc của kỳ; trình duyệt tự gom theo đơn vị, theo người, theo thời gian. */
-  var KPI_LOAD = { over: 1.3, under: 0.7 }; // so với bình quân đầu người của phạm vi đang xem: trên 130% là quá tải, dưới 70% là ít việc
+  /* Khối lượng tính theo GIỜ CHUẨN, không theo số việc: mỗi cán bộ 8 giờ/ngày, 1.904 giờ chuẩn/năm (158,67 giờ/tháng).
+   * Tổng giờ chuẩn quy đổi của kỳ so với định mức giờ của kỳ: từ 110% trở lên là quá tải (cho phép vượt dưới 10%), từ 50% đến dưới 110% là cân bằng, dưới 50% là ít việc.
+   * Đơn vị: định mức = số cán bộ × định mức một người; cùng các ngưỡng. */
+  var KPI_LOAD = { year: 1904, day: 8, over: 1.1, under: 0.5 };
+  function ldMonths(period) {
+    var a = str(period.startDate).match(/^(\d{4})-(\d{2})/), b = str(period.endDate).match(/^(\d{4})-(\d{2})/);
+    if (!a || !b) return 1;
+    return Math.max(1, (num(b[1]) - num(a[1])) * 12 + num(b[2]) - num(a[2]) + 1);
+  }
+  function ldLoad(period) {
+    var m = ldMonths(period);
+    return { year: KPI_LOAD.year, day: KPI_LOAD.day, over: KPI_LOAD.over, under: KPI_LOAD.under, months: m, quota: Math.round(KPI_LOAD.year / 12 * m * 100) / 100 };
+  }
+  /** Giờ chuẩn quy đổi của một dòng công việc (dòng thô của bảng tính): việc theo danh mục = số lượng × giờ chuẩn của mã; việc chấm A–E = điểm × 4. */
+  function ldTaskHours(r, q) { return Math.round(q * (str(r.code) ? num(r.hours) : num(r.point) * 4) * 100) / 100; }
   function ldScope(me) {
     var map = reportsMap();
     if (on(me.isAdmin)) return { map: map, ok: null };
@@ -1269,7 +1283,7 @@ function KPI_createCore(store, env) {
       if (!uid) return;
       var L = lock[str(r.id)] || {}, locked = str(L.lock) === 'Khoá', c = cat[str(r.code)], q = num(r.qty) || 1;
       tasks.push({ u: uid, id: str(r.id), name: cut(r.name, 200), type: c ? str(c.type) : str(r.product), code: str(r.code), qty: q,
-        g: Math.round((num(r.g) || num(r.point) * q) * 1e4) / 1e4, hrs: num(r.actual), wd: str(r.workDate), dl: str(r.deadline),
+        g: Math.round((num(r.g) || num(r.point) * q) * 1e4) / 1e4, hrs: num(r.actual), sh: ldTaskHours(r, q), wd: str(r.workDate), dl: str(r.deadline),
         dn: locked && str(L.doneDate) ? str(L.doneDate) : str(r.doneDate), by: str(r.by), lk: locked ? 1 : 0, sc: locked && has(L.score) ? num(L.score) : null,
         ev: hasEv[str(r.id)] || str(r.link) ? 1 : 0, fb: str(r.feedback) ? (str(r.feedbackDone) ? 2 : 1) : 0, up: str(r.updatedAt).slice(0, 10) });
     });
@@ -1284,7 +1298,7 @@ function KPI_createCore(store, env) {
       users.forEach(function (u) { p2Plus(sum, pc0(u).own); });
       prev = { name: str(pp.name), p2: p2Round(sum) };
     }
-    return { today: nowVn().slice(0, 10), period: periodOut(period), people: people, tasks: tasks, prev: prev, load: KPI_LOAD, admin: on(me.isAdmin) };
+    return { today: nowVn().slice(0, 10), period: periodOut(period), people: people, tasks: tasks, prev: prev, load: ldLoad(period), admin: on(me.isAdmin) };
   };
   /** Hồ sơ một cán bộ: chỉ số kỳ đang chọn, kết quả các kỳ, công việc, các lỗi đếm được từ dữ liệu. */
   A.leaderProfile = function (me, d) {
@@ -1295,8 +1309,8 @@ function KPI_createCore(store, env) {
     store.all('Users').forEach(function (u) { names[str(u.id)] = str(u.fullName); });
     var ps = ldPeriods(), i = ps.map(function (p) { return str(p.id); }).indexOf(str(period.id));
     var pre = preTasks(), trend = ps.slice(Math.max(0, i - 5), i + 1).map(function (p) {
-      var e = evalOf(p.id, owner.id), o = e ? p2Round(p2OwnOf(loadTasks(e.id, pre))) : p2Zero();
-      return { periodId: str(p.id), name: str(p.name), p2: o, status: e ? str(e.status) : '' };
+      var e = evalOf(p.id, owner.id), ts = e ? loadTasks(e.id, pre) : [], o = e ? p2Round(p2OwnOf(ts)) : p2Zero();
+      return { periodId: str(p.id), name: str(p.name), p2: o, status: e ? str(e.status) : '', n: ts.length, sh: r2(hoursOf(ts)), quota: ldLoad(p).quota };
     });
     var ev = evalOf(period.id, owner.id), evd = {}, redo = 0, fbs = 0;
     evidenceOf(owner.id, period.id).forEach(function (x) { evd[str(x.taskId)] = 1; });
@@ -1314,7 +1328,7 @@ function KPI_createCore(store, env) {
     var rated = find('Ratings', str(period.id) + '|' + str(owner.id));
     return { today: nowVn().slice(0, 10), period: periodOut(period), owner: pub(owner), managerName: names[str(owner.managerId)] || '',
       status: ev ? str(ev.status) : (on(owner.selfEval) ? 'chua_lap' : 'khong_ke'), mgrComment: ev ? str(ev.mgrComment) : '',
-      result: rated && KPI_RATE[str(rated.result)] ? KPI_RATE[str(rated.result)] : '', trend: trend, tasks: tasks, redo: redo, fbs: fbs };
+      result: rated && KPI_RATE[str(rated.result)] ? KPI_RATE[str(rated.result)] : '', load: ldLoad(period), trend: trend, tasks: tasks, redo: redo, fbs: fbs };
   };
 
   /** Giao cùng một việc cho nhiều người một lượt. Mỗi người một dòng kết quả; người lỗi không làm hỏng người khác. */

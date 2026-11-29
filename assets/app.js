@@ -54,7 +54,7 @@
     finally { if (btn) btn.disabled = false; }
   }
   function setBoot(b) {
-    S.user = b.user; S.hasReports = b.hasReports; S.units = b.units; S.periods = b.periods; S.config = b.config; S.canUpload = b.canUpload; S.canAssign = !!b.canAssign;
+    S.user = b.user; S.hasReports = b.hasReports; S.units = b.units; S.periods = b.periods; S.config = b.config; S.canUpload = b.canUpload; S.canAssign = !!b.canAssign; S.canTv = !!b.canTv;
     if (!period()) {
       var open = S.periods.filter(function (p) { return p.phase === 'mo'; })[0] || S.periods.filter(function (p) { return p.phase !== 'khoa'; })[0];
       S.periodId = (open || S.periods[0] || { id: '' }).id;
@@ -134,11 +134,12 @@
   }
 
   /* ---------- Khung trang ---------- */
-  var NAV_GROUP = { ldtong: 'DASHBOARD LÃNH ĐẠO', ldcanbo: 'DASHBOARD LÃNH ĐẠO', ldhoso: 'DASHBOARD LÃNH ĐẠO', kpild: 'DASHBOARD LÃNH ĐẠO', tudanhgia: 'ĐÁNH GIÁ KPI PP1', duyet: 'ĐÁNH GIÁ KPI PP1', pp2: 'ĐÁNH GIÁ KPI PP2', pp2duyet: 'ĐÁNH GIÁ KPI PP2' };
+  var NAV_GROUP = { ldtong: 'DASHBOARD LÃNH ĐẠO', ldcanbo: 'DASHBOARD LÃNH ĐẠO', ldhoso: 'DASHBOARD LÃNH ĐẠO', kpild: 'DASHBOARD LÃNH ĐẠO', chieutivi: 'DASHBOARD LÃNH ĐẠO', tudanhgia: 'ĐÁNH GIÁ KPI PP1', duyet: 'ĐÁNH GIÁ KPI PP1', pp2: 'ĐÁNH GIÁ KPI PP2', pp2duyet: 'ĐÁNH GIÁ KPI PP2' };
   function navOpen() { try { return JSON.parse(localStorage.getItem('kpi_nav') || '{}') || {}; } catch (e) { return {}; } }
   function navItems() {
     var u = S.user, items = [['tongquan', 'Tổng quan']];
     if (S.hasReports || u.isAdmin) items.push(['ldtong', 'Toàn cơ quan'], ['ldcanbo', 'Khối lượng theo cán bộ'], ['ldhoso', 'Hồ sơ cán bộ'], ['kpild', 'KPI lãnh đạo (15 công cụ)']); // nhóm DASHBOARD LÃNH ĐẠO; mục cuối hiện trang kpi-lanh-dao.html trong khung
+    if (S.canTv) items.push(['chieutivi', 'Chiếu tivi']); // chỉ quản trị và người được phân quyền; mở trang tivi-kpi.html toàn màn hình
     if (u.selfEval) items.push(['tudanhgia', 'Tự đánh giá']);
     if (S.canAssign) items.push(['giaoviec', 'Giao việc']);
     if (S.hasReports) items.push(['duyet', 'Đánh giá cấp dưới']);
@@ -266,6 +267,10 @@
     var allowed = navItems().map(function (n) { return n[0]; }).concat(S.hasReports || S.user.isAdmin || S.canAssign ? ['phieu'] : []).concat(S.hasReports || S.user.isAdmin ? ['pp2phieu'] : []);
     if (S.user.mustChange) route = 'matkhau';
     else if (allowed.indexOf(route) < 0) route = 'tongquan';
+    if (route === 'chieutivi') { // lấy mã trình chiếu rồi chuyển sang trang tivi; trang đó tự chạy, tự cập nhật mỗi giờ
+      try { var tv = await api('tvOpen', {}); location.replace('tivi-kpi.html' + location.search + '#k=' + encodeURIComponent(tv.key)); } catch (e) { toast(e.message, true); location.hash = '#/ldtong'; }
+      return;
+    }
     var seq = ++renderSeq;
     S.pp2 = route.indexOf('pp2') === 0; // PP2 dùng chung phiếu, dữ liệu và mọi chức năng với PP1, chỉ khác cách trình bày bảng và cách chấm
     var view = shell(route, TITLES[route], ['tongquan', 'tudanhgia', 'phieu', 'duyet', 'baocao', 'xeploai', 'giaoviec', 'pp2', 'pp2duyet', 'pp2phieu', 'ldtong', 'ldcanbo', 'ldhoso'].indexOf(route) >= 0);

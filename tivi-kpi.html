@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>KPI hôm nay – màn hình lãnh đạo</title>
 <!-- Màn hình trình chiếu trên tivi của lãnh đạo. Chỉ đọc số liệu; mở từ menu Dashboard lãnh đạo › Chiếu tivi của phần mềm KPI.
-     Trang giữ "mã trình chiếu" trên trình duyệt của tivi nên tự chạy lâu dài, tự nhờ máy chủ đồng bộ nguồn và lấy số liệu mới mỗi giờ. -->
+     Trang giữ "mã trình chiếu" trên trình duyệt của tivi nên tự chạy lâu dài, tự lấy số liệu mới từ cơ sở dữ liệu của phần mềm mỗi giờ. -->
 <style>
 :root { --bg0: #050b1f; --bg1: #0a1634; --card: rgba(255,255,255,.055); --line: rgba(255,255,255,.1); --ink: #eef3ff; --mut: #93a4c8; --gold: #f5c451; --gold2: #b8862b; --bl: #4f9bff; --cy: #35d6e6; --gn: #3ddc84; --rd: #ff5d6c; --am: #ffb547; --pp: #a78bfa; }
 * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -172,9 +172,9 @@ body.night .wrap { opacity: .42; transition: opacity 2s; } .wrap { transition: o
 <script src="assets/core.js?v=27"></script>
 <script src="assets/api.js?v=7"></script>
 <script>
-/* ===== Màn hình tivi: lấy số liệu thật qua hành động tvBoard (kèm mã trình chiếu), nhờ máy chủ đồng bộ nguồn qua tvSync mỗi giờ ===== */
+/* ===== Màn hình tivi: lấy số liệu thật qua hành động tvBoard (kèm mã trình chiếu), đọc từ cơ sở dữ liệu của phần mềm, mỗi giờ một lần ===== */
 var API = window.KPI_API, D = null, PREV = {}, KEY = '', Q = 158.67, lastOk = 0, failing = false;
-var SYNC_MS = 60 * 60000, BOARD_MS = 20 * 60000, SCENE_MS = 45000;
+var BOARD_MS = 60 * 60000, SCENE_MS = 45000;
 function $(id) { return document.getElementById(id); }
 function nf(v, d) { return Number(v || 0).toLocaleString('vi-VN', { maximumFractionDigits: d || 0 }); }
 function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
@@ -265,9 +265,9 @@ function tick() {
 }
 function status() {
   if (!lastOk) return;
-  var left = Math.max(0, Math.round((lastOk + BOARD_MS - Date.now()) / 60000)), sy = D && D.sync && D.sync.at ? new Date(D.sync.at) : null;
+  var left = Math.max(0, Math.round((lastOk + BOARD_MS - Date.now()) / 60000));
   $('dot').className = 'dot' + (failing ? ' off' : '');
-  $('sttTxt').innerHTML = (failing ? 'Mất kết nối – đang giữ số liệu lúc ' : 'Số liệu lúc ') + '<b style="color:#fff">' + hm(new Date(lastOk)) + '</b>' + (sy && !isNaN(sy) ? ' · nguồn đồng bộ lúc <b style="color:#fff">' + hm(sy) + '</b>' : '') + ' · làm mới sau <b style="color:#fff">' + left + '</b> phút';
+  $('sttTxt').innerHTML = (failing ? 'Mất kết nối – đang giữ số liệu lúc ' : 'Số liệu lúc ') + '<b style="color:#fff">' + hm(new Date(lastOk)) + '</b>' + ' · làm mới sau <b style="color:#fff">' + left + '</b> phút';
 }
 
 /* ----- biểu đồ cột đôi theo phòng/ban ----- */
@@ -327,7 +327,7 @@ function drawTicker() {
   if ($('tk').dataset.h !== html) { $('tk').dataset.h = html; $('tk').innerHTML = html; }
 }
 
-/* ----- lấy số liệu và đồng bộ nguồn ----- */
+/* ----- lấy số liệu ----- */
 function draw() { Q = D.load.quota; drawMonth(); drawChart(); drawTicker(); drawBoard(); $('feedSub').textContent = (D.day === D.today ? 'hôm nay' : 'ngày ' + fd(D.day) + ' (gần nhất có việc)') + ' · ' + D.feed.length + ' việc · cuộn từ dưới lên'; status(); }
 async function loadBoard() {
   try {
@@ -340,20 +340,10 @@ async function loadBoard() {
     setTimeout(loadBoard, 60000);
   }
 }
-async function syncSources() {
-  try {
-    for (var i = 0; i < 20; i++) { // mỗi lượt máy chủ chỉ ghi vài phiếu để không cản người dùng; còn thì gọi tiếp
-      var r = await API.call('tvSync', { key: KEY, more: i > 0 });
-      if (!r || r.skipped || !(r.remain > 0)) break;
-      await new Promise(function (ok) { setTimeout(ok, 15000); });
-    }
-  } catch (e) { /* đồng bộ hỏng thì vẫn hiển thị số liệu đang có */ }
-  loadBoard();
-}
 if (!KEY) msg('Màn hình này cần mở từ phần mềm KPI', 'Đăng nhập bằng tài khoản được phân quyền, vào Dashboard lãnh đạo › Chiếu tivi. Sau lần đầu, tivi tự chạy và tự cập nhật mỗi giờ.');
 else {
-  buildClock(); tick(); loadBoard().then(syncSources);
-  setInterval(syncSources, SYNC_MS); setInterval(loadBoard, BOARD_MS);
+  buildClock(); tick(); loadBoard();
+  setInterval(loadBoard, BOARD_MS);
   setInterval(function () { if (D) pushFeed(); }, 4200);
   setInterval(function () { if (D) drawTip(); }, 9000); setTimeout(function () { if (D) drawTip(); }, 2500);
   setInterval(function () { if (D) { sceneI++; drawBoard(); } }, SCENE_MS);

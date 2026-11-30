@@ -155,7 +155,7 @@ var KPI_LOG_ACTIONS = {
   score: ['sua', 'Chấm điểm, nhận xét, giao việc'], reopen: ['sua', 'Mở lại phiếu đã chốt'], upload: ['them', 'Tải tệp lên'],
   pp2Get: ['xem', 'Xem phiếu PP2'], pp2List: ['xem', 'Xem danh sách đánh giá PP2'], pp2Save: ['sua', 'Lưu kê khai PP2'], pp2Score: ['sua', 'Chấm H, Q, T (PP2)'], pp2Assign: ['them', 'Giao việc (PP2)'],
   feedback: ['sua', 'Phản hồi không tán thành'], taskAccept: ['sua', 'Xác nhận / phản hồi nhiệm vụ được giao'], taskReassign: ['sua', 'Giao lại / rút nhiệm vụ'], taskExtend: ['sua', 'Gia hạn nhiệm vụ'],
-  leaderBoard: ['xem', 'Xem Dashboard lãnh đạo'], leaderProfile: ['xem', 'Xem hồ sơ cán bộ (Dashboard lãnh đạo)'], tvOpen: ['xem', 'Mở màn hình chiếu tivi'], adminTvUsers: ['sua', 'Phân quyền xem tivi'],
+  leaderBoard: ['xem', 'Xem Dashboard lãnh đạo'], leaderProfile: ['xem', 'Xem hồ sơ cán bộ (Dashboard lãnh đạo)'], tvOpen: ['xem', 'Mở màn hình chiếu tivi'], ldModel: ['xem', 'Xem giải thích công cụ KPI lãnh đạo'], adminTvUsers: ['sua', 'Phân quyền xem tivi'],
   adminLinkSources: ['sua', 'Khai nguồn cập nhật KPI từ link'], adminLinkSync: ['sua', 'Cập nhật KPI từ link'], adminLinkDone: ['sua', 'Ghi kết quả cập nhật KPI từ link'],
   assignBoard: ['xem', 'Xem trang Giao việc'], assignMany: ['them', 'Giao việc cho nhiều người'],
   evidenceSources: ['xem', 'Xem tệp kết quả của cấp dưới'], evidenceBorrow: ['them', 'Lấy tệp kết quả của cấp dưới'], evidenceAdd: ['them', 'Thêm minh chứng'], evidenceRemove: ['xoa', 'Xoá minh chứng'], evidenceGet: ['xem', 'Mở minh chứng'],
@@ -2246,6 +2246,13 @@ function KPI_createCore(store, env) {
       setCfg('rule', rl);
     }
     return publicConfig();
+  };
+
+  /* ---------- KPI lãnh đạo › Giải thích công cụ ----------
+   * Nội dung nằm ở trang tính mo_hinh (máy chủ đọc qua env.modelInfo). Chỉ đọc, ai đăng nhập cũng xem được. Không có thì trả item = null để trang dùng bản gốc kèm theo. */
+  A.ldModel = function (me, d) {
+    var r = env.modelInfo ? env.modelInfo(cut(d.id, 40)) : null;
+    return { item: r ? { id: str(r.ma), title: str(r.cong_cu), tacGia: str(r.tac_gia), mucDich: str(r.muc_dich), cachLam: str(r.cach_lam), cachDoc: str(r.cach_doc), luuY: str(r.luu_y), taiLieu: str(r.tai_lieu) } : null };
   };
 
   /* ---------- Quản trị › Quyền xem tivi ---------- */

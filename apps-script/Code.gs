@@ -245,7 +245,7 @@ function doGet() {
 /* Các thao tác chỉ đọc không cần xếp hàng chờ khoá: nhiều người đăng nhập, xem phiếu cùng lúc vẫn chạy song song.
  * Chỉ thao tác ghi mới lấy khoá để hai lượt ghi không chen nhau. */
 var KPI_READ_ACTIONS = { login: 1, bootstrap: 1, overview: 1, stats: 1, getEvaluation: 1, tasksFrom: 1, adminList: 1,
-  evidenceGet: 1, evidenceSources: 1, assignBoard: 1, tvBoard: 1, adminLinkSync: 1, leaderBoard: 1, leaderProfile: 1, pp2Get: 1, pp2List: 1, libraryFind: 1, adminLibraryList: 1, rating: 1, catalog: 1 };
+  evidenceGet: 1, evidenceSources: 1, assignBoard: 1, tvBoard: 1, ldModel: 1, adminLinkSync: 1, leaderBoard: 1, leaderProfile: 1, pp2Get: 1, pp2List: 1, libraryFind: 1, adminLibraryList: 1, rating: 1, catalog: 1 };
 
 function doPost(e) {
   var req;
@@ -261,6 +261,7 @@ function doPost(e) {
     var ss = getSpreadsheet_(), env = makeEnv_();
     env.usage = usageEnv_(ss); // nhật ký sử dụng
     env.locked = !!lock;       // chỉ gộp nhật ký cũ khi đang giữ khoá ghi
+    env.modelInfo = function (id) { return KPI_modelInfo_(ss, id); }; // KPI lãnh đạo › Giải thích công cụ
     env.linkSync = function (o) { return KPI_linkSync_(ss, o); }; // Quản trị › Cập nhật KPI từ link (tự giữ khoá ghi trong lúc ghi)
     var core = KPI_createCore(makeSheetStore_(ss), env);
     return json_(core.handle(req));
@@ -591,4 +592,20 @@ function KPI_linkSync_(ss, o) {
   } finally { if (lock) lock.releaseLock(); }
   return { next: next, total: all.length, write: write, mode: mode, unmapped: unmapped, secs: Math.round((Date.now() - t0) / 1000),
     people: DATA.map(function (d) { return { tab: d.tab, unit: d.unit, name: d.name, rows: d.rows, add: d.add, upd: d.upd, same: d.same, noDate: d.noDate, badCode: d.badCode, kept: d.kept, del: d.del, delScored: d.delScored, keepLink: d.keepLink, keepOther: d.keepOther, list: delMode ? d.list : [], err: d.err }; }) };
+}
+
+/* ---------- KPI lãnh đạo › Giải thích công cụ ----------
+ * Trang tính mo_hinh: dòng 1 là tên cột (ma, so, cong_cu, tac_gia, muc_dich, cach_lam, cach_doc, luu_y, tai_lieu), mỗi dòng sau là một công cụ.
+ * Chỉ đọc; quản trị sửa chữ ngay trên trang tính, lần bấm "Giải thích" kế tiếp hiện nội dung mới. Không liên quan tới các bảng dữ liệu khác. */
+function KPI_modelInfo_(ss, id) {
+  var sh = ss.getSheetByName('mo_hinh');
+  if (!sh) return null;
+  var v = sh.getDataRange().getDisplayValues(), head = v[0].map(function (h) { return String(h).trim(); });
+  for (var i = 1; i < v.length; i++) {
+    if (String(v[i][0]).trim() !== String(id)) continue;
+    var o = {};
+    head.forEach(function (h, j) { if (h) o[h] = String(v[i][j]); });
+    return o;
+  }
+  return null;
 }

@@ -144,17 +144,59 @@ window.LD8 = (function () {
   }
   function hero(pg, sub) {
     return '<div class="x-crumb"><a href="#/">KPI lãnh đạo</a><span>›</span><b>' + pg.no + '. ' + esc(pg.title) + '</b></div>' +
-      '<div class="x-hero ' + pg.cls + '"><div class="no">' + pg.no + '</div><div><h1>' + esc(pg.title) + '</h1><p>' + (sub || esc(pg.desc)) + '</p></div><span class="sp"></span><a class="x-btn no-print" href="#/">← 15 chức năng</a></div>';
+      '<div class="x-hero ' + pg.cls + '"><div class="no">' + pg.no + '</div><div><h1>' + esc(pg.title) + '</h1><p>' + (sub || esc(pg.desc)) + '</p>' + author(pg.key, 'x-au') + '</div><span class="sp"></span><a class="x-btn no-print" href="#/giaithich/' + pg.key + '" title="Công cụ này để làm gì, làm thế nào, dựa trên công trình nào">Giải thích</a><a class="x-btn no-print" href="#/">← 15 chức năng</a></div>';
   }
+  /* ---------- tác giả phương pháp và trang giải thích từng công cụ ----------
+   * Bản gốc nằm trong assets/ld8-mh.js; bản đang dùng nằm ở trang tính mo_hinh, mỗi lần mở trang giải thích đều đọc lại từ máy chủ. */
+  var MH = window.LD8_MODELS || {};
+  function author(k, cls) { var m = MH[k]; return m && m.tacGia ? '<p class="' + cls + '"><b>Tác giả phương pháp:</b> ' + esc(m.tacGia) + '</p>' : ''; }
+  function paras(text) {
+    var out = '', list = [];
+    var flush = function () { if (list.length) { out += '<ul>' + list.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ul>'; list = []; } };
+    String(text || '').split(/\r?\n/).forEach(function (l) { l = l.trim(); if (!l) return; if (/^[-•]\s+/.test(l)) list.push(l.replace(/^[-•]\s+/, '')); else { flush(); out += '<p>' + esc(l) + '</p>'; } });
+    flush();
+    return out;
+  }
+  function refs(text) {
+    var rows = String(text || '').split(/\r?\n/).map(function (l) { return l.trim(); }).filter(Boolean).map(function (l) {
+      var a = l.split('||'), name = a[0].trim(), url = (a[1] || '').trim();
+      return '<li>' + esc(name) + (/^https?:\/\/\S+$/i.test(url) ? '<br><a href="' + esc(url) + '" target="_blank" rel="noopener noreferrer">' + esc(url) + ' ↗</a>' : '') + '</li>';
+    });
+    return rows.length ? '<ol class="x-refs">' + rows.join('') + '</ol>' : '<p class="x-muted">Chưa ghi tài liệu.</p>';
+  }
+  function explainHtml(k, m, note) {
+    var pg = PAGES[k], sec = function (t, body) { return body ? '<section><h3>' + t + '</h3>' + body + '</section>' : ''; };
+    return '<div class="x-crumb"><a href="#/">KPI lãnh đạo</a><span>›</span><a href="#/' + k + '">' + pg.no + '. ' + esc(pg.title) + '</a><span>›</span><b>Giải thích</b></div>' +
+      '<div class="x-hero ' + pg.cls + '"><div class="no">' + pg.no + '</div><div><h1>Giải thích: ' + esc(pg.title) + '</h1><p>' + esc(pg.desc) + '</p></div><span class="sp"></span><a class="x-btn pri no-print" href="#/' + k + '">Mở công cụ ›</a><a class="x-btn no-print" href="#/">← 15 chức năng</a></div>' +
+      (note ? '<div class="x-note">' + note + '</div>' : '') +
+      '<article class="x-card x-explain"><div class="bd">' +
+      sec('Tác giả phương pháp', m.tacGia ? '<p class="who">' + esc(m.tacGia) + '</p>' : '') +
+      sec('Công cụ này để làm gì', paras(m.mucDich)) + sec('Làm như thế nào', paras(m.cachLam)) + sec('Đọc kết quả thế nào', paras(m.cachDoc)) + sec('Lưu ý khi dùng', paras(m.luuY)) +
+      sec('Bài báo, tài liệu khoa học mà công cụ dựa vào', refs(m.taiLieu)) +
+      '</div></article><div class="x-foot">Nội dung giải thích lấy từ trang tính mo_hinh của bảng dữ liệu; quản trị sửa chữ ngay trên trang tính đó.</div>';
+  }
+  async function explain(k, my) {
+    var pg = PAGES[k];
+    document.title = 'Giải thích: ' + pg.title + ' – KPI lãnh đạo';
+    root.innerHTML = top() + '<div class="x-wrap">' + hero(pg) + progress() + '</div>';
+    var m = null, note = '';
+    try { var r = await API.call('ldModel', { id: k }); m = r && r.item && (r.item.mucDich || r.item.cachLam) ? r.item : null; if (!m) note = 'Trang tính mo_hinh chưa có nội dung cho công cụ này; đang hiện bản gốc kèm theo phần mềm.'; }
+    catch (e) { note = 'Chưa đọc được trang tính mo_hinh (' + esc(e.message || e) + '); đang hiện bản gốc kèm theo phần mềm.'; }
+    if (my !== seq) return;
+    m = m || MH[k];
+    root.innerHTML = top() + '<div class="x-wrap">' + (m ? explainHtml(k, m, note) : hero(pg) + '<div class="x-note">Chưa có nội dung giải thích cho công cụ này.</div>') + '</div>';
+  }
+  ACT.giaithich = function (el) { location.hash = '#/giaithich/' + el.dataset.k; };
   function progress() { return '<div class="x-card"><div class="bd"><p class="x-progt x-muted" style="margin-bottom:8px">Đang tải số liệu…</p><div class="x-prog"><i style="width:4%"></i></div></div></div>'; }
   function needLogin(msg) {
     root.innerHTML = top() + '<div class="x-wrap"><div class="x-card" style="max-width:640px;margin:60px auto"><header><h3>KPI lãnh đạo</h3></header><div class="bd"><p style="margin-bottom:12px">' + msg + '</p><a class="x-btn pri" href="index.html" target="_top">Mở phần mềm KPI để đăng nhập</a> <button class="x-btn" data-act="retry" type="button">Thử lại</button></div></div></div>';
   }
   var seq = 0;
   async function render() {
-    var my = ++seq, key = (location.hash.replace(/^#\/?/, '').split('/')[0] || ''), pg = PAGES[key];
+    var my = ++seq, parts = location.hash.replace(/^#\/?/, '').split('/'), key = parts[0] || '', pg = PAGES[key];
     if (!S.boot) return;
     window.scrollTo(0, 0);
+    if (key === 'giaithich' && PAGES[parts[1]]) return explain(parts[1], my);
     if (!pg) { root.innerHTML = top() + '<div class="x-wrap">' + hubHtml(null) + '</div>'; document.title = 'KPI LÃNH ĐẠO'; hubFill(my); return; }
     document.title = pg.title + ' – KPI lãnh đạo';
     root.innerHTML = top() + '<div class="x-wrap">' + hero(pg) + progress() + '</div>';
@@ -192,7 +234,7 @@ window.LD8 = (function () {
   function hubHtml(d) {
     var tile = function (k) {
       var pg = PAGES[k]; if (!pg) return '';
-      return '<a class="x-tile ' + pg.cls + '" href="#/' + k + '"><div class="hd"><span class="no">' + pg.no + '</span><span class="ic">' + ICON[pg.icon] + '</span></div><h2>' + esc(pg.title) + '</h2><p>' + esc(pg.desc) + '</p><div class="ft"><span class="mt" data-metric="' + k + '">…</span><span class="go">Mở ›</span></div></a>';
+      return '<a class="x-tile ' + pg.cls + '" href="#/' + k + '"><div class="hd"><span class="no">' + pg.no + '</span><span class="ic">' + ICON[pg.icon] + '</span></div><h2>' + esc(pg.title) + '</h2><p>' + esc(pg.desc) + '</p>' + author(k, 'au') + '<div class="ft"><span class="mt" data-metric="' + k + '">…</span><span class="ex" role="button" tabindex="0" data-act="giaithich" data-k="' + k + '" title="Công cụ này để làm gì, làm thế nào, dựa trên công trình nào">Giải thích</span><span class="go">Mở ›</span></div></a>';
     };
     var groups = GROUPS.map(function (g) { return '<section class="x-grp"><header><b>' + g[0] + '</b><div><h2>' + esc(g[1]) + '</h2><p>' + esc(g[2]) + '</p></div></header><div class="x-hub">' + g[3].map(tile).join('') + '</div></section>'; }).join('');
     return '<div class="x-hub-head"><div><h1>KPI LÃNH ĐẠO</h1><p>Mười lăm công cụ, chia bốn nhóm theo bốn câu hỏi của người lãnh đạo: số liệu có tin được không, ai đang quá tải, kết quả có đúng trọng tâm không, định mức và phân công đã hợp lý chưa.</p></div></div>' +
@@ -256,7 +298,7 @@ window.LD8 = (function () {
 
   return {
     S: S, P: P, ACT: ACT, ST: ST, COLORS: COLORS, ICON: ICON,
-    page: function (key, def) { PAGES[key] = def; ORDER.push(key); },
+    page: function (key, def) { def.key = key; PAGES[key] = def; ORDER.push(key); },
     start: start, render: render, refresh: refresh, data: data, catalog: catalog, period: period, loadClass: loadClass,
     esc: esc, num: num, pct: pct, sum: sum, by: by, fdate: fdate, plain: plain, shortName: shortName, toast: toast, chip: chip, download: download, csv: csv,
     hbars: hbars, stack: stack, legend: legend, donut: donut, card: card, stat: stat, seg: seg, select: select

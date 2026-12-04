@@ -2833,9 +2833,28 @@
     if (btn) out += '<div class="flow no-print">' + btn + '</div>';
     return out;
   }
+  /** Các việc máy chủ đã lưu. Việc vừa kê trên màn hình chưa có ở đây nên chưa giao nhận, chưa trình chấm được. */
+  function savedTaskIds() {
+    var m = {};
+    (((E.d || {}).ev || {}).tasks || []).forEach(function (t) { m[String(t.id)] = 1; });
+    return m;
+  }
+  /** Lưu nháp phiếu của chính mình trước khi thao tác trên một dòng việc, để việc vừa kê và các sửa đổi chưa lưu không bị mất. */
+  async function flowAutoSave() {
+    var p = E.d.perms || {};
+    if (E.d.owner.id !== S.user.id || !p.canEdit || p.addOnly) return false;
+    var tasks = E.tasks.filter(function (t) { return String(t.name || '').trim() || t.code || KPI_calc(t.s); });
+    setEval(await api('saveSelf', { periodId: S.periodId, tasks: tasks, comment: (($('#selfComment') || {}).value || ''), submit: false }));
+    return true;
+  }
   function flowCall(el, action, extra, msg) {
     var t = E.tasks[+el.dataset.t];
     run(el, async function () {
+      if (!savedTaskIds()[String(t.id)]) { // việc mới kê chưa lưu: máy chủ chưa biết nên sẽ báo "Không tìm thấy công việc"
+        if (!String(t.name || '').trim() && !t.code) throw new Error('Hãy ghi tên công việc rồi mới chuyển để chấm điểm.');
+        if (!(await flowAutoSave())) throw new Error('Công việc này chưa được lưu. Hãy bấm “Lưu nháp” rồi thử lại.');
+        if (!savedTaskIds()[String(t.id)]) throw new Error('Chưa lưu được công việc này. Hãy kiểm tra lại dòng việc rồi bấm “Lưu nháp”.');
+      } else await flowAutoSave(); // việc đã lưu: vẫn lưu nháp để giữ các sửa đổi đang dở trên màn hình
       setEval(await api(action, Object.assign({ periodId: S.periodId, userId: E.d.owner.id, taskId: t.id }, extra || {})));
       S.ov = null; toast(msg);
     });

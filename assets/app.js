@@ -138,7 +138,7 @@
   }
 
   /* ---------- Khung trang ---------- */
-  var NAV_GROUP = { ldtong: 'DASHBOARD LÃNH ĐẠO', ldcanbo: 'DASHBOARD LÃNH ĐẠO', ldhoso: 'DASHBOARD LÃNH ĐẠO', ldsosanh: 'DASHBOARD LÃNH ĐẠO', kpild: 'DASHBOARD LÃNH ĐẠO', chieutivi: 'DASHBOARD LÃNH ĐẠO', tudanhgia: 'ĐÁNH GIÁ KPI PP1', duyet: 'ĐÁNH GIÁ KPI PP1', pp2: 'ĐÁNH GIÁ KPI PP2', pp2duyet: 'ĐÁNH GIÁ KPI PP2', chamcho: 'ĐÁNH GIÁ KPI PP2' };
+  var NAV_GROUP = { ldtong: 'DASHBOARD LÃNH ĐẠO', ldcanbo: 'DASHBOARD LÃNH ĐẠO', ldhoso: 'DASHBOARD LÃNH ĐẠO', ldsosanh: 'DASHBOARD LÃNH ĐẠO', ldngay: 'DASHBOARD LÃNH ĐẠO', kpild: 'DASHBOARD LÃNH ĐẠO', chieutivi: 'DASHBOARD LÃNH ĐẠO', tudanhgia: 'ĐÁNH GIÁ KPI PP1', duyet: 'ĐÁNH GIÁ KPI PP1', pp2: 'ĐÁNH GIÁ KPI PP2', pp2duyet: 'ĐÁNH GIÁ KPI PP2', chamcho: 'ĐÁNH GIÁ KPI PP2' };
   function navOpen() { try { return JSON.parse(localStorage.getItem('kpi_nav') || '{}') || {}; } catch (e) { return {}; } }
   /* Menu theo phân quyền (Quản trị › Phân quyền chức năng).
    *   Ai cũng có: Tự đánh giá (PP2), Hồ sơ của tôi, Đổi mật khẩu; thêm Quản trị nếu là quản trị.
@@ -147,7 +147,7 @@
   function navItems() {
     var u = S.user, F = S.feat || {}, items = [];
     if (F.tongquan) items.push(['tongquan', 'Tổng quan']);
-    if (F.ld && (S.hasReports || u.isAdmin)) items.push(['ldtong', 'Toàn cơ quan'], ['ldcanbo', 'Khối lượng theo cán bộ'], ['ldhoso', 'Hồ sơ cán bộ'], ['ldsosanh', 'So sánh cán bộ'], ['kpild', 'KPI lãnh đạo (15 công cụ)']); // mục cuối hiện trang kpi-lanh-dao.html trong khung
+    if (F.ld && (S.hasReports || u.isAdmin)) items.push(['ldtong', 'Toàn cơ quan'], ['ldcanbo', 'Khối lượng theo cán bộ'], ['ldhoso', 'Hồ sơ cán bộ'], ['ldsosanh', 'So sánh cán bộ'], ['ldngay', 'Tải trong ngày'], ['kpild', 'KPI lãnh đạo (15 công cụ)']); // mục cuối hiện trang kpi-lanh-dao.html trong khung
     if (F.tv) items.push(['chieutivi', 'Chiếu tivi']); // mở trang tivi-kpi.html toàn màn hình
     if (F.pp1 && u.selfEval) items.push(['tudanhgia', 'Tự đánh giá']);  // nhóm ĐÁNH GIÁ KPI PP1
     if (F.pp1 && S.hasReports) items.push(['duyet', 'Đánh giá cấp dưới']);
@@ -155,7 +155,7 @@
     if (F.pp2duyet) items.push(['pp2duyet', 'Đánh giá cấp dưới']);
     if (F.chamcho) items.push(['chamcho', 'Việc chờ chấm']);            // việc cán bộ chuyển sang để mình chấm điểm
     items.push(['hoso', 'Hồ sơ của tôi']);                              // hồ sơ của chính mình, xem được theo từng kỳ
-    if (F.ldngay) items.push(['ldngay', 'Tải trong ngày']);
+    if (F.lichtai) items.push(['lichtai', 'Lịch tải theo ngày']); // công cụ 2 của KPI lãnh đạo (Karasek), mở riêng một công cụ
     if (F.giaoviec && S.canAssign) items.push(['giaoviec', 'Giao việc']);
     if (F.baocao) items.push(['baocao', 'KPI tổng hợp']);
     if ((S.config.rule || {}).useRating && F.xeploai) items.push(['xeploai', 'Xếp loại']);
@@ -269,7 +269,7 @@
     if (f) f.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
   }
 
-  var TITLES = { tongquan: 'Tổng quan', tudanhgia: 'Phiếu tự đánh giá', phieu: 'Phiếu đánh giá', duyet: 'Đánh giá cấp dưới', baocao: 'KPI tổng hợp', xeploai: 'Xếp loại chất lượng', pp2: 'Tự đánh giá (PP2)', pp2duyet: 'Đánh giá cấp dưới (PP2)', pp2phieu: 'Phiếu đánh giá (PP2)', ldtong: 'Dashboard lãnh đạo', ldcanbo: 'Dashboard lãnh đạo', ldhoso: 'Dashboard lãnh đạo', hoso: 'Hồ sơ của tôi', ldsosanh: 'Dashboard lãnh đạo', ldngay: 'Tải công việc trong ngày', chamcho: 'Việc cán bộ chuyển đến chờ chấm điểm', kpild: 'KPI lãnh đạo', giaoviec: 'Giao việc và theo dõi tiến độ', quantri: 'Quản trị hệ thống', tieuchi: 'Bảng tiêu chí chấm điểm', matkhau: 'Đổi mật khẩu' };
+  var TITLES = { tongquan: 'Tổng quan', tudanhgia: 'Phiếu tự đánh giá', phieu: 'Phiếu đánh giá', duyet: 'Đánh giá cấp dưới', baocao: 'KPI tổng hợp', xeploai: 'Xếp loại chất lượng', pp2: 'Tự đánh giá (PP2)', pp2duyet: 'Đánh giá cấp dưới (PP2)', pp2phieu: 'Phiếu đánh giá (PP2)', ldtong: 'Dashboard lãnh đạo', ldcanbo: 'Dashboard lãnh đạo', ldhoso: 'Dashboard lãnh đạo', hoso: 'Hồ sơ của tôi', ldsosanh: 'Dashboard lãnh đạo', ldngay: 'Tải công việc trong ngày', lichtai: 'Lịch tải theo ngày', chamcho: 'Việc cán bộ chuyển đến chờ chấm điểm', kpild: 'KPI lãnh đạo', giaoviec: 'Giao việc và theo dõi tiến độ', quantri: 'Quản trị hệ thống', tieuchi: 'Bảng tiêu chí chấm điểm', matkhau: 'Đổi mật khẩu' };
   var renderSeq = 0;
   async function render() {
     modal.innerHTML = '';
@@ -307,6 +307,7 @@
         setEval(d2);
         return;
       }
+      else if (route === 'lichtai') html = '<iframe src="kpi-lanh-dao.html' + (location.search ? location.search + '&' : '?') + 'khung=1&chi=lich#/lich" title="Lịch tải theo ngày" style="display:block;width:100%;height:calc(100vh - 96px);min-height:560px;border:0;border-radius:16px;background:#eef4fd"></iframe>'; // chỉ công cụ 2 của trang kpi-lanh-dao.html
       else if (route === 'kpild') html = '<iframe src="kpi-lanh-dao.html' + (location.search ? location.search + '&' : '?') + 'khung=1" title="KPI lãnh đạo – 15 công cụ" style="display:block;width:100%;height:calc(100vh - 96px);min-height:560px;border:0;border-radius:16px;background:#eef4fd"></iframe>'; // trang riêng kpi-lanh-dao.html hiện ngay trong khung phần mềm
       else if (route === 'ldtong') html = ldOrgHtml(await ldData());
       else if (route === 'ldcanbo') html = ldStaffHtml(await ldData());
@@ -1840,8 +1841,7 @@
     var head = ldHead('5', 'TẢI CÔNG VIỆC TRONG NGÀY', 'Giờ cán bộ kê cho một ngày · nhận diện ngay cán bộ và Ban/Văn phòng đang quá tải');
     var pick = '<label class="ld-pick no-print"><span>Ngày:</span><input type="date" data-ld="day" value="' + h(d.date) + '" max="' + h(d.today) + '"></label>' +
       '<button type="button" class="btn sm no-print" data-act="ldayNow">Hôm nay</button><button type="button" class="btn sm no-print" data-act="ldayRe">Làm mới</button>';
-    // người chỉ được xem Tải trong ngày (cấp phó trở lên) thì không có trang Dashboard lãnh đạo để quay về
-    var crumb = '<div class="ld-crumb"><span class="hm">⌂</span>' + ((S.feat || {}).ld ? '<a href="#/ldtong">Dashboard lãnh đạo</a><i>›</i>' : '') + '<b>Tải trong ngày</b><span class="sp"></span>' + pick +
+    var crumb = '<div class="ld-crumb"><span class="hm">⌂</span><a href="#/ldtong">Dashboard lãnh đạo</a><i>›</i><b>Tải trong ngày</b><span class="sp"></span>' + pick +
       '<span class="ky">' + (d.period ? 'Kỳ: <b>' + h(d.period.name) + '</b>' : '<b>Ngày này không thuộc kỳ nào</b>') + '</span></div>';
     var tot = d.people.reduce(function (s, p) { return s + p.hrs; }, 0), n = d.people.length;
     var avg = n ? tot / n : 0, over = d.people.filter(function (p) { return ldayBand(p.hrs) === 'b5'; }), idle = d.people.filter(function (p) { return p.hrs <= 0; });
@@ -3734,7 +3734,7 @@
   /* ---------- Quản trị › Phân quyền chức năng ----------
    * Hai nhóm menu chỉ hiện với người được đánh dấu: DASHBOARD LÃNH ĐẠO và ĐÁNH GIÁ KPI PP1. Quản trị luôn thấy cả hai. */
   /* [khoá, tên cột, có sẵn cho cấp phó trở lên?]. Giống KPI_FEATURES bên máy chủ; "Chiếu tivi" khai riêng ở thẻ Quyền xem tivi. */
-  var FQ_GRP = [['tongquan', 'Tổng quan', 0], ['ld', 'Dashboard lãnh đạo', 0], ['ldngay', 'Tải trong ngày', 1], ['pp1', 'Đánh giá KPI PP1', 0],
+  var FQ_GRP = [['tongquan', 'Tổng quan', 0], ['ld', 'Dashboard lãnh đạo', 0], ['lichtai', 'Lịch tải theo ngày', 1], ['pp1', 'Đánh giá KPI PP1', 0],
     ['giaoviec', 'Giao việc', 0], ['pp2duyet', 'Đánh giá cấp dưới (PP2)', 1], ['chamcho', 'Việc chờ chấm', 1],
     ['baocao', 'KPI tổng hợp', 0], ['xeploai', 'Xếp loại', 0], ['tieuchi', 'Bảng tiêu chí', 0]];
   function fqAuto(u) { return !!u.isAdmin || u.id === KPI_ROOT_ADMIN; }

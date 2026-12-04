@@ -5,6 +5,9 @@ window.LD8 = (function () {
   var API = window.KPI_API, root = document.getElementById('ld8');
   var EMB = window.self !== window.top; // đang hiện trong khung của phần mềm KPI: bỏ nút quay về, mở đăng nhập ở cửa sổ ngoài
   if (EMB) document.documentElement.classList.add('x-emb');
+  // ?chi=<mã công cụ>: chỉ mở đúng một công cụ (phần mềm KPI dùng để cho cấp phó trở lên xem "Lịch tải theo ngày"),
+  // không hiện trang chính 15 nút và không cho chuyển sang công cụ khác.
+  var ONLY = (String(location.search).match(/[?&]chi=([a-z0-9]+)/i) || [])[1] || '';
   var S = { boot: null, pid: '', unit: '', boards: {}, pending: {}, cat: null, err: '' };
   var PAGES = {}, ORDER = [], ACT = {}, P = {}; // P: trạng thái riêng của từng trang (bộ lọc đang chọn)
   var COLORS = ['#2b7de9', '#22a652', '#f5a524', '#e5383b', '#7c3aed', '#06b6d4', '#ec4899', '#84cc16', '#f97316', '#14b8a6', '#6366f1', '#94a3b8'];
@@ -136,15 +139,17 @@ window.LD8 = (function () {
   };
   function top() {
     var pers = S.boot ? S.boot.periods : [], depts = S.deptList || [];
-    return '<div class="x-top"><div class="in"><a class="x-brand" href="#/"><i>' + ICON.logo + '</i><span><b>KPI LÃNH ĐẠO</b><small>15 công cụ phân tích dành cho lãnh đạo · chỉ đọc số liệu</small></span></a>' +
+    var brand = ONLY ? '<span class="x-brand"><i>' + ICON.logo + '</i><span><b>KPI LÃNH ĐẠO</b><small>Công cụ phân tích dành cho lãnh đạo · chỉ đọc số liệu</small></span></span>'
+      : '<a class="x-brand" href="#/"><i>' + ICON.logo + '</i><span><b>KPI LÃNH ĐẠO</b><small>15 công cụ phân tích dành cho lãnh đạo · chỉ đọc số liệu</small></span></a>';
+    return '<div class="x-top"><div class="in">' + brand +
       (S.boot ? '<label>Kỳ <select data-top="pid">' + pers.map(function (p) { return '<option value="' + esc(p.id) + '"' + (p.id === S.pid ? ' selected' : '') + '>' + esc(p.name) + '</option>'; }).join('') + '</select></label>' +
         '<label>Phòng/Ban <select data-top="unit"><option value="">Tất cả</option>' + depts.map(function (d) { return '<option value="' + esc(d.id) + '"' + (d.id === S.unit ? ' selected' : '') + '>' + esc(d.name) + '</option>'; }).join('') + '</select></label>' +
         '<button class="lk" type="button" data-act="reload" title="Tải lại số liệu mới nhất từ máy chủ">↻ Làm mới</button>' : '') +
       (EMB ? '' : '<a class="lk" href="index.html">← Phần mềm KPI</a>') + '</div></div>';
   }
   function hero(pg, sub) {
-    return '<div class="x-crumb"><a href="#/">KPI lãnh đạo</a><span>›</span><b>' + pg.no + '. ' + esc(pg.title) + '</b></div>' +
-      '<div class="x-hero ' + pg.cls + '"><div class="no">' + pg.no + '</div><div><h1>' + esc(pg.title) + '</h1><p>' + (sub || esc(pg.desc)) + '</p>' + author(pg.key, 'x-au') + '</div><span class="sp"></span><a class="x-btn no-print" href="#/giaithich/' + pg.key + '" title="Công cụ này để làm gì, làm thế nào, dựa trên công trình nào">Giải thích</a><a class="x-btn no-print" href="#/">← 15 chức năng</a></div>';
+    return (ONLY ? '' : '<div class="x-crumb"><a href="#/">KPI lãnh đạo</a><span>›</span><b>' + pg.no + '. ' + esc(pg.title) + '</b></div>') +
+      '<div class="x-hero ' + pg.cls + '"><div class="no">' + pg.no + '</div><div><h1>' + esc(pg.title) + '</h1><p>' + (sub || esc(pg.desc)) + '</p>' + author(pg.key, 'x-au') + '</div><span class="sp"></span><a class="x-btn no-print" href="#/giaithich/' + pg.key + '" title="Công cụ này để làm gì, làm thế nào, dựa trên công trình nào">Giải thích</a>' + (ONLY ? '' : '<a class="x-btn no-print" href="#/">← 15 chức năng</a>') + '</div>';
   }
   /* ---------- tác giả phương pháp và trang giải thích từng công cụ ----------
    * Bản gốc nằm trong assets/ld8-mh.js; bản đang dùng nằm ở trang tính mo_hinh, mỗi lần mở trang giải thích đều đọc lại từ máy chủ. */
@@ -196,8 +201,14 @@ window.LD8 = (function () {
     var my = ++seq, parts = location.hash.replace(/^#\/?/, '').split('/'), key = parts[0] || '', pg = PAGES[key];
     if (!S.boot) return;
     window.scrollTo(0, 0);
+    if (ONLY) { // chỉ được mở một công cụ: mọi đường dẫn khác đều đưa về công cụ đó
+      if (key === 'giaithich' && parts[1] === ONLY) return explain(ONLY, my);
+      key = ONLY; pg = PAGES[ONLY];
+      if (!pg) { root.innerHTML = top() + '<div class="x-wrap"><div class="x-note">Không có công cụ này.</div></div>'; return; }
+    } else {
     if (key === 'giaithich' && PAGES[parts[1]]) return explain(parts[1], my);
     if (!pg) { root.innerHTML = top() + '<div class="x-wrap">' + hubHtml(null) + '</div>'; document.title = 'KPI LÃNH ĐẠO'; hubFill(my); return; }
+    }
     document.title = pg.title + ' – KPI lãnh đạo';
     root.innerHTML = top() + '<div class="x-wrap">' + hero(pg) + progress() + '</div>';
     try {
@@ -213,7 +224,7 @@ window.LD8 = (function () {
   function foot() { return '<div class="x-foot">Trang chỉ đọc số liệu từ phần mềm KPI, không thay đổi dữ liệu. Định mức: 8 giờ/ngày, 1.904 giờ chuẩn/năm (158,67 giờ/tháng một cán bộ).</div>'; }
   /** Vẽ lại riêng phần thân trang (giữ vị trí cuộn) khi đổi bộ lọc của trang. */
   async function refresh() {
-    var key = (location.hash.replace(/^#\/?/, '').split('/')[0] || ''), pg = PAGES[key], y = window.scrollY, my = ++seq;
+    var key = ONLY || (location.hash.replace(/^#\/?/, '').split('/')[0] || ''), pg = PAGES[key], y = window.scrollY, my = ++seq;
     if (!pg) return render();
     try {
       var html = await pg.render(P[key]);

@@ -507,6 +507,20 @@ button.ld-state, button.ld-err { width: 100%; } button.ld-idx { text-align: cent
 .ld-cmp-one input { flex: none; } .ld-cmp-one b { color: var(--nv, #0b2a6f); }
 .ld-tbl td.win { background: #e2f6e8 !important; color: #14873a; font-weight: 900; }
 .ld-cmp-note { margin: 0; padding-left: 20px; } .ld-cmp-note li { margin-bottom: 6px; line-height: 1.5; }
+
+/* Hồ sơ cán bộ: hai biểu đồ xu hướng và bảng lỗi sai sót nêu đích danh sản phẩm */
+.ld-trend2 { display: grid; gap: 18px; }
+@media (min-width: 980px) { .ld-trend2 { grid-template-columns: 1fr 1fr; } }
+.ld-trend2 h4 { margin: 0 0 6px; font-size: 14px; color: #0b2a6f; }
+.ld-err-lead { margin: 0 0 12px; line-height: 1.6; background: #fff6f6; border-left: 4px solid #e5383b; border-radius: 0 10px 10px 0; padding: 10px 14px; }
+.ld-err-none { line-height: 1.6; background: #effaf2; border-left: 4px solid #16a34a; border-radius: 0 10px 10px 0; padding: 12px 14px; }
+.ld-err-tbl td { vertical-align: top; }
+.ld-err-tbl td:nth-child(2) { min-width: 180px; }
+.ld-err-tbl td:nth-child(5) { width: 46%; }
+.ld-err-list { margin: 0; padding-left: 20px; }
+.ld-err-list li { margin-bottom: 7px; line-height: 1.45; }
+.ld-err-list .nm { display: block; font-weight: 600; }
+.ld-err-list .mt { display: block; font-size: 12px; color: #7a8aa6; }
 .ld-cols-leg i { display: inline-block; flex: none; } .ld-cols-leg .k-bh { width: 9px; height: 13px; border-radius: 2px; background: var(--c); } .ld-cols-leg .k-bn { width: 11px; height: 13px; border-radius: 2px; background: #7c8db5; }
 .ld-cols-leg .k-lh, .ld-cols-leg .k-ln { width: 22px; height: 0; border-top: 3px solid #f59e0b; } .ld-cols-leg .k-ln { border-color: #7c3aed; } .ld-cols-leg .k-ah, .ld-cols-leg .k-an { width: 22px; height: 0; border-top: 2px dashed #b45309; } .ld-cols-leg .k-an { border-color: #5b21b6; } .ld-cols-leg .k-lq { width: 22px; height: 0; border-top: 2px dotted #e5383b; }
 .ld-sumline { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-top: 10px; padding: 9px 12px; border-radius: 10px; background: #f4f8ff; border: 1px solid #d7e4f7; font-size: 14px; color: #1c2d4f; line-height: 1.45; } .ld-sumline span { flex: 1; min-width: 220px; }

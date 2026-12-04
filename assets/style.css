@@ -508,6 +508,49 @@ button.ld-state, button.ld-err { width: 100%; } button.ld-idx { text-align: cent
 .ld-tbl td.win { background: #e2f6e8 !important; color: #14873a; font-weight: 900; }
 .ld-cmp-note { margin: 0; padding-left: 20px; } .ld-cmp-note li { margin-bottom: 6px; line-height: 1.5; }
 
+/* Tải công việc trong ngày: 6 dải màu theo số giờ kê trong ngày
+   0 giờ trắng · dưới 4 xám · 4–6 xanh biển · trên 6–8 xanh lá · trên 8–10 vàng · trên 10 đỏ */
+.lday-leg { display: flex; flex-wrap: wrap; gap: 8px 16px; margin-bottom: 14px; }
+.lday-lg { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; }
+.lday-lg i { width: 16px; height: 16px; border-radius: 5px; border: 1px solid #c8d3e4; display: inline-block; }
+.lday-lg em { color: #7a8aa6; font-style: normal; }
+.lday-lg.b0 i { background: #fff; } .lday-lg.b1 i { background: #9ca3af; border-color: #9ca3af; }
+.lday-lg.b2 i { background: #2b7de9; border-color: #2b7de9; } .lday-lg.b3 i { background: #16a34a; border-color: #16a34a; }
+.lday-lg.b4 i { background: #f59e0b; border-color: #f59e0b; } .lday-lg.b5 i { background: #e5383b; border-color: #e5383b; }
+
+.lday-units { display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(214px, 1fr)); }
+.lday-unit { border: 1px solid #d7dfeb; border-top: 5px solid #c8d3e4; border-radius: 14px; padding: 12px 14px; background: #fff; }
+.lday-unit h4 { margin: 0 0 6px; font-size: 14px; line-height: 1.35; color: #0b2a6f; }
+.lday-unit .big { font-size: 26px; font-weight: 900; line-height: 1.1; }
+.lday-unit .big span { font-size: 12px; font-weight: 700; color: #7a8aa6; }
+.lday-unit p { margin: 8px 0 0; line-height: 1.5; }
+.lday-unit p .warn { color: #b4232a; }
+.lday-tag { display: inline-block; margin-top: 7px; padding: 2px 10px; border-radius: 999px; font-size: 12px; font-weight: 800; border: 1px solid #c8d3e4; background: #fff; color: #5d6b86; }
+
+.lday-h { margin: 18px 0 8px; font-size: 14px; color: #0b2a6f; }
+.lday-h:first-child { margin-top: 0; }
+.lday-grid { display: grid; gap: 10px; grid-template-columns: repeat(auto-fill, minmax(176px, 1fr)); }
+.lday-one { text-align: left; border: 1px solid #d7dfeb; border-left: 5px solid #c8d3e4; border-radius: 12px; padding: 9px 12px; background: #fff; cursor: pointer; font: inherit; display: block; width: 100%; }
+.lday-one:hover { box-shadow: 0 4px 14px rgba(15, 27, 51, .1); }
+.lday-one .nm { display: block; font-weight: 700; line-height: 1.35; }
+.lday-one .hh { display: block; font-size: 19px; font-weight: 900; margin-top: 2px; }
+.lday-one .st { display: block; font-size: 12px; color: #7a8aa6; }
+
+.lday-unit.b0, .lday-one.b0 { border-top-color: #c8d3e4; border-left-color: #c8d3e4; background: #fff; }
+.lday-unit.b1, .lday-one.b1 { border-top-color: #9ca3af; border-left-color: #9ca3af; background: #f6f7f9; }
+.lday-unit.b2, .lday-one.b2 { border-top-color: #2b7de9; border-left-color: #2b7de9; background: #eef5ff; }
+.lday-unit.b3, .lday-one.b3 { border-top-color: #16a34a; border-left-color: #16a34a; background: #effaf2; }
+.lday-unit.b4, .lday-one.b4 { border-top-color: #f59e0b; border-left-color: #f59e0b; background: #fff8ea; }
+.lday-unit.b5, .lday-one.b5 { border-top-color: #e5383b; border-left-color: #e5383b; background: #fff1f1; }
+.lday-unit.b0 .big, .lday-one.b0 .hh { color: #5d6b86; } .lday-unit.b1 .big, .lday-one.b1 .hh { color: #6b7280; }
+.lday-unit.b2 .big, .lday-one.b2 .hh { color: #1b5fb8; } .lday-unit.b3 .big, .lday-one.b3 .hh { color: #14873a; }
+.lday-unit.b4 .big, .lday-one.b4 .hh { color: #b06c00; } .lday-unit.b5 .big, .lday-one.b5 .hh { color: #b4232a; }
+.lday-tag.b1 { background: #9ca3af; border-color: #9ca3af; color: #fff; }
+.lday-tag.b2 { background: #2b7de9; border-color: #2b7de9; color: #fff; }
+.lday-tag.b3 { background: #16a34a; border-color: #16a34a; color: #fff; }
+.lday-tag.b4 { background: #f59e0b; border-color: #f59e0b; color: #fff; }
+.lday-tag.b5 { background: #e5383b; border-color: #e5383b; color: #fff; }
+
 /* Hồ sơ cán bộ: hai biểu đồ xu hướng và bảng lỗi sai sót nêu đích danh sản phẩm */
 .ld-trend2 { display: grid; gap: 18px; }
 @media (min-width: 980px) { .ld-trend2 { grid-template-columns: 1fr 1fr; } }

@@ -17,7 +17,7 @@ var KPI_TABLES = {
   // Cán bộ tự đánh giá: mỗi công việc một dòng, cột như biểu Excel mẫu
   Tasks: ['userId', 'period', 'evalId', 'id', 'order', 'name', 'product', 'qty', 'month', 'a', 'b', 'c', 'd', 'e', 's', 'n', 'point',
     'link', 'repeat', 'from', 'pm', 'evaluated', 'evaluatedAt', 'updatedAt', 'note', 'by',
-    'deadline', 'doneDate', 'progress', 'bonus', 'feedback', 'feedbackAt', 'feedbackDone', 'code', 'unit', 'std', 'hours', 'g', 'nstd', 'meta', 'pp', 'workDate', 'purpose', 'spName', 'timeStd', 'actual'],
+    'deadline', 'doneDate', 'progress', 'bonus', 'feedback', 'feedbackAt', 'feedbackDone', 'code', 'unit', 'std', 'hours', 'g', 'nstd', 'meta', 'pp', 'workDate', 'purpose', 'spName', 'timeStd', 'actual', 'plan'],
   // Người phụ trách đánh giá: mỗi công việc một dòng, độc lập với phần cán bộ tự chấm
   Reviews: ['userId', 'period', 'evalId', 'id', 'order', 'name', 'product', 'qty', 'month', 'a', 'b', 'c', 'd', 'e', 's', 'n', 'point',
     'reviewerId', 'date', 'time', 'lock', 'note', 'progress', 'doneDate', 'bonus', 'overTime', 'overQuality', 'h', 'q', 't', 'score', 'pp'],
@@ -59,7 +59,8 @@ var KPI_LABELS = {
     deadline: 'Hạn hoàn thành', doneDate: 'Ngày hoàn thành', progress: 'Tiến độ (%)', bonus: 'Điểm thưởng đề xuất (%)',
     feedback: 'Phản hồi của cán bộ', feedbackAt: 'Lúc phản hồi', feedbackDone: 'Phản hồi đã xem xét',
     code: 'Mã sản phẩm', unit: 'Đơn vị tính', std: 'Điểm chuẩn một đơn vị', hours: 'Giờ chuẩn một đơn vị', g: 'Điểm giao chuẩn (G)', nstd: 'Mức N theo danh mục', meta: 'Giao nhận nhiệm vụ (ghi tự động)',
-    pp: 'Phương pháp (trống = PP1, 2 = PP2)', workDate: 'Ngày thực hiện (PP2)', purpose: 'Mục đích (PP2)', spName: 'Tên sản phẩm (PP2)', timeStd: 'Thời gian chuẩn (PP2)', actual: 'Giờ thực tế (PP2)'
+    pp: 'Phương pháp (trống = PP1, 2 = PP2)', workDate: 'Ngày thực hiện (PP2)', purpose: 'Mục đích (PP2)', spName: 'Tên sản phẩm (PP2)', timeStd: 'Thời gian chuẩn (PP2)', actual: 'Giờ thực tế (PP2)',
+    plan: 'Giờ dự kiến kê từ đầu ngày'
   },
   Reviews: {
     userId: 'CCCD', period: 'Kỳ đánh giá', evalId: 'Mã phiếu', id: 'Mã công việc', order: 'TT', name: 'Tên công việc', product: 'Sản phẩm',
@@ -155,7 +156,7 @@ var KPI_LOG_ACTIONS = {
   score: ['sua', 'Chấm điểm, nhận xét, giao việc'], reopen: ['sua', 'Mở lại phiếu đã chốt'], upload: ['them', 'Tải tệp lên'],
   pp2Get: ['xem', 'Xem phiếu PP2'], pp2List: ['xem', 'Xem danh sách đánh giá PP2'], pp2Save: ['sua', 'Lưu kê khai PP2'], pp2Score: ['sua', 'Chấm H, Q, T (PP2)'], pp2Assign: ['them', 'Giao việc (PP2)'],
   feedback: ['sua', 'Phản hồi không tán thành'], taskAccept: ['sua', 'Xác nhận / phản hồi nhiệm vụ được giao'], taskReassign: ['sua', 'Giao lại / rút nhiệm vụ'], taskExtend: ['sua', 'Gia hạn nhiệm vụ'],
-  leaderBoard: ['xem', 'Xem Dashboard lãnh đạo'], leaderProfile: ['xem', 'Xem hồ sơ cán bộ (Dashboard lãnh đạo)'], tvOpen: ['xem', 'Mở màn hình chiếu tivi'], ldModel: ['xem', 'Xem giải thích công cụ KPI lãnh đạo'], adminTvUsers: ['sua', 'Phân quyền xem tivi'], adminFeatureUsers: ['sua', 'Phân quyền xem chức năng'],
+  leaderBoard: ['xem', 'Xem Dashboard lãnh đạo'], leaderProfile: ['xem', 'Xem hồ sơ cán bộ (Dashboard lãnh đạo)'], loadDay: ['xem', 'Xem tải công việc trong ngày'], tvOpen: ['xem', 'Mở màn hình chiếu tivi'], ldModel: ['xem', 'Xem giải thích công cụ KPI lãnh đạo'], adminTvUsers: ['sua', 'Phân quyền xem tivi'], adminFeatureUsers: ['sua', 'Phân quyền xem chức năng'],
   adminLinkSources: ['sua', 'Khai nguồn cập nhật KPI từ link'], adminLinkSync: ['sua', 'Cập nhật KPI từ link'], adminLinkDone: ['sua', 'Ghi kết quả cập nhật KPI từ link'],
   assignBoard: ['xem', 'Xem trang Giao việc'], assignMany: ['them', 'Giao việc cho nhiều người'],
   evidenceSources: ['xem', 'Xem tệp kết quả của cấp dưới'], evidenceBorrow: ['them', 'Lấy tệp kết quả của cấp dưới'], evidenceAdd: ['them', 'Thêm minh chứng'], evidenceRemove: ['xoa', 'Xoá minh chứng'], evidenceGet: ['xem', 'Mở minh chứng'],
@@ -447,6 +448,7 @@ function KPI_createCore(store, env) {
     if (bonusOf(t.bonus)) out.bonus = bonusOf(t.bonus);               // điểm thưởng cán bộ đề xuất (%)
     if (DATE.test(str(t.workDate))) out.workDate = str(t.workDate);      // ngày thực hiện (cách kê của PP2, lưu chung một dòng)
     if (num(t.actual) > 0) out.actual = r2(Math.min(num(t.actual), 10000)); // giờ thực tế
+    if (num(t.plan) > 0) out.plan = r2(Math.min(num(t.plan), 24));     // giờ dự kiến cán bộ kê từ đầu ngày (để tính tải trong ngày)
     if (on(t.repeat)) out.repeat = true;                       // việc lặp lại: tự đưa sang kỳ sau
     if (KPI_calc(cleanLevels(t.pm))) out.pm = cleanLevels(t.pm); // mức người phụ trách đã chấm ở kỳ trước
     if (cut(t.from, 60)) out.from = cut(t.from, 60);             // tên kỳ mà việc này được chuyển sang
@@ -493,6 +495,7 @@ function KPI_createCore(store, env) {
       if (bonusOf(r.bonus)) t.bonus = bonusOf(r.bonus);
       if (str(r.workDate)) t.workDate = str(r.workDate);
       if (num(r.actual) > 0) t.actual = num(r.actual);
+      if (num(r.plan) > 0) t.plan = num(r.plan);
       if (str(r.feedback)) { t.fb = str(r.feedback); t.fbAt = str(r.feedbackAt); if (str(r.feedbackDone)) t.fbDone = true; } // cán bộ phản hồi không tán thành
       if (str(r.note)) t.note = str(r.note);
       var v = reviews[t.id];
@@ -537,7 +540,7 @@ function KPI_createCore(store, env) {
       row.evaluated = done ? 'Có' : ''; row.evaluatedAt = done ? (str(t.mDate) + ' ' + str(t.mTime)).trim() : ''; row.updatedAt = now;
       row.note = t.note || ''; row.by = t.by || ''; row.meta = t.x && Object.keys(t.x).length ? JSON.stringify(t.x) : '';
       row.deadline = t.deadline || ''; row.doneDate = t.doneDate || ''; row.progress = has(t.progress) ? t.progress : ''; row.bonus = t.bonus || '';
-      row.workDate = t.workDate || ''; row.actual = t.actual || '';
+      row.workDate = t.workDate || ''; row.actual = t.actual || ''; row.plan = t.plan || '';
       row.feedback = t.fb || ''; row.feedbackAt = t.fb ? str(t.fbAt) : ''; row.feedbackDone = t.fb && t.fbDone ? 'Có' : '';
       return row;
     }));
@@ -1022,7 +1025,7 @@ function KPI_createCore(store, env) {
       if (t && lim && str(t.by) !== str(me.id)) err('Anh/chị chỉ xác nhận được công việc do chính mình giao; các việc khác do người phụ trách trực tiếp của cán bộ đánh giá.');
       if (!t) {
         if (!x.isNew || unlock) return;
-        t = cleanTask({ code: x.code, name: x.name, product: x.product, qty: x.qty, month: x.month, deadline: x.deadline, workDate: x.workDate, actual: x.actual }, period, catMap);
+        t = cleanTask({ code: x.code, name: x.name, product: x.product, qty: x.qty, month: x.month, deadline: x.deadline, workDate: x.workDate, actual: x.actual, plan: x.plan }, period, catMap);
         if (!t.name) err('Công việc thêm cho cấp dưới chưa ghi tên.');
         t.by = str(me.id);
         if (assign) t.x = { acc: 'cho', at: nowIso() }; // giao việc: chờ cán bộ xác nhận
@@ -1265,6 +1268,51 @@ function KPI_createCore(store, env) {
   }
   /** Giờ chuẩn quy đổi của một dòng công việc (dòng thô của bảng tính): việc theo danh mục = số lượng × giờ chuẩn của mã; việc chấm A–E = điểm × 4. */
   function ldTaskHours(r, q) { return Math.round(q * (str(r.code) ? num(r.hours) : num(r.point) * 4) * 100) / 100; }
+  /* ---------- Tải công việc trong MỘT NGÀY (6 dải màu) ----------
+   * Số giờ của một việc trong ngày = giờ dự kiến cán bộ kê từ đầu ngày (cột "plan"); bỏ trống thì lấy giờ chuẩn của mã sản phẩm.
+   * Dải màu theo tổng giờ trong ngày: 0 giờ trắng; dưới 4 giờ xám; 4 đến 6 giờ xanh biển; trên 6 đến 8 giờ xanh lá;
+   * trên 8 đến 10 giờ vàng; trên 10 giờ đỏ. Đơn vị dùng tổng giờ của Ban/Văn phòng chia số cán bộ, cùng dải màu. */
+  var KPI_DAY_BANDS = [
+    { k: 'b0', name: 'Chưa kê việc nào', hint: '0 giờ' },
+    { k: 'b1', name: 'Ít việc', hint: 'dưới 4 giờ' },
+    { k: 'b2', name: 'Nhẹ', hint: 'từ 4 đến 6 giờ' },
+    { k: 'b3', name: 'Vừa sức', hint: 'trên 6 đến 8 giờ' },
+    { k: 'b4', name: 'Tải cao', hint: 'trên 8 đến 10 giờ' },
+    { k: 'b5', name: 'Quá tải', hint: 'trên 10 giờ' }
+  ];
+  function dayBand(hrs) { var h = num(hrs); return h <= 0 ? 'b0' : h < 4 ? 'b1' : h <= 6 ? 'b2' : h <= 8 ? 'b3' : h <= 10 ? 'b4' : 'b5'; }
+  /** Số giờ một dòng công việc chiếm trong ngày: ưu tiên giờ dự kiến cán bộ kê, không có thì quy đổi theo giờ chuẩn của mã. */
+  function ldDayHours(r, q) { return num(r.plan) > 0 ? Math.round(num(r.plan) * 100) / 100 : ldTaskHours(r, q); }
+  /** Kỳ chứa một ngày cụ thể (ngày nằm trong khoảng từ ngày – đến ngày của kỳ). */
+  function periodOfDate(date) {
+    var out = null;
+    ldPeriods().forEach(function (p) { if (str(p.startDate) <= date && date <= str(p.endDate)) out = p; });
+    return out;
+  }
+  /** Tải của một ngày: giờ từng cán bộ đã kê cho ngày đó, để thấy ai và phòng/ban nào đang quá tải. Chỉ đọc. */
+  A.loadDay = function (me, d) {
+    needLd(me);
+    var date = DATE.test(str(d.date)) ? str(d.date) : nowVn().slice(0, 10);
+    var sc = ldScope(me), period = periodOfDate(date);
+    var users = store.all('Users').filter(function (u) { return on(u.active) && on(u.selfEval) && (!sc.ok || sc.ok[str(u.id)]); });
+    var hrs = {}, cnt = {}, items = {};
+    if (period) {
+      var evs = {}, byEval = {};
+      store.all('Evaluations').forEach(function (e) { if (str(e.periodId) === str(period.id)) evs[str(e.userId)] = e; });
+      users.forEach(function (u) { var e = evs[str(u.id)]; if (e) byEval[str(e.id)] = str(u.id); });
+      store.all('Tasks').forEach(function (r) {
+        var uid = byEval[str(r.evalId)];
+        if (!uid || str(r.workDate) !== date) return;
+        var q = num(r.qty) || 1, hh = ldDayHours(r, q);
+        hrs[uid] = Math.round(((hrs[uid] || 0) + hh) * 100) / 100;
+        cnt[uid] = (cnt[uid] || 0) + 1;
+        if ((items[uid] || (items[uid] = [])).length < 30) items[uid].push({ name: cut(r.name, 200), code: str(r.code), hrs: hh, plan: num(r.plan) > 0 });
+      });
+    }
+    return { today: nowVn().slice(0, 10), date: date, day: KPI_LOAD.day, bands: KPI_DAY_BANDS,
+      period: period ? periodOut(period) : null,
+      people: users.map(function (u) { var id = str(u.id); return { user: pub(u), hrs: hrs[id] || 0, n: cnt[id] || 0, items: items[id] || [] }; }) };
+  };
   function ldScope(me) {
     var map = reportsMap();
     if (on(me.isAdmin)) return { map: map, ok: null };
@@ -1483,7 +1531,8 @@ function KPI_createCore(store, env) {
   function pp2Key(period, userId) { return 'PP2|' + str(period.id) + '|' + str(userId); }
   function pp2Row(r, v) {
     var o = { id: str(r.id), name: str(r.name), workDate: str(r.workDate), type: str(r.product), purpose: str(r.purpose), spName: str(r.spName), code: str(r.code), timeStd: str(r.timeStd),
-      actual: str(r.actual) === '' ? '' : num(r.actual), qty: str(r.qty) === '' ? '' : num(r.qty), unit: str(r.unit), std: num(r.std), g: num(r.g), link: str(r.link) };
+      actual: str(r.actual) === '' ? '' : num(r.actual), plan: str(r.plan) === '' ? '' : num(r.plan),
+      qty: str(r.qty) === '' ? '' : num(r.qty), unit: str(r.unit), std: num(r.std), g: num(r.g), link: str(r.link) };
     if (str(r.by)) o.asg = str(r.by);            // việc do lãnh đạo giao
     if (str(r.deadline)) o.deadline = str(r.deadline);
     if (v && str(v.h) !== '') {
@@ -1536,7 +1585,8 @@ function KPI_createCore(store, env) {
     return loadTasks(ev.id).map(function (t) {
       var sc = tcalc(t, 's'), m = t.locked ? tcalc(t, 'm') : null, q = num(t.qty) || 1, c = t.code ? cat[str(t.code)] : null;
       var o = { id: 'pp1:' + t.id, src: 'pp1', name: t.name, workDate: t.mDone || t.doneDate || '', type: t.product, purpose: c ? str(c.purpose) : '', spName: c ? str(c.name) : '', code: t.code || '',
-        timeStd: c ? str(c.time) : '', actual: '', qty: q, unit: t.unit || '', std: t.code ? (m ? m.base : num(t.std)) : (sc ? sc.point : 0), link: t.link || '', ae: !t.code, n: m ? m.n : sc ? sc.n : '' };
+        timeStd: c ? str(c.time) : '', actual: '', plan: has(t.plan) ? t.plan : '',
+        qty: q, unit: t.unit || '', std: t.code ? (m ? m.base : num(t.std)) : (sc ? sc.point : 0), link: t.link || '', ae: !t.code, n: m ? m.n : sc ? sc.n : '' };
       o.g = r4(o.std * q);
       o.hrs = r2(q * (t.code ? num(t.hours) : sc ? sc.point * 4 : 0)); // giờ chuẩn quy đổi, cùng cách tính của phiếu PP1
       if (m) {
@@ -1567,7 +1617,8 @@ function KPI_createCore(store, env) {
     var key = pp2Key(period, owner.id), base = { userId: str(owner.id), period: str(period.name), evalId: key, pp: '2' }, at = nowIso();
     store.replaceGroup('Tasks', 'evalId', key, rows.map(function (o, i) {
       var r = { id: o.id, order: i + 1, name: o.name, product: o.type, qty: has(o.qty) ? o.qty : '', link: o.link || '', code: o.code, unit: o.unit, std: o.std || '', g: o.g || '',
-        workDate: o.workDate, purpose: o.purpose, spName: o.spName, timeStd: o.timeStd, actual: has(o.actual) ? o.actual : '', updatedAt: at, by: o.asg || '', deadline: o.deadline || '' };
+        workDate: o.workDate, purpose: o.purpose, spName: o.spName, timeStd: o.timeStd, actual: has(o.actual) ? o.actual : '', plan: has(o.plan) ? o.plan : '',
+        updatedAt: at, by: o.asg || '', deadline: o.deadline || '' };
       Object.keys(base).forEach(function (k) { r[k] = base[k]; });
       return r;
     }));
@@ -1580,11 +1631,12 @@ function KPI_createCore(store, env) {
   }
   function pp2Clean(x, cat) {
     x = x || {};
-    var c = str(x.code) ? cat[str(x.code)] : null, link = cut(x.link, 500), qty = num(x.qty), act = num(x.actual);
+    var c = str(x.code) ? cat[str(x.code)] : null, link = cut(x.link, 500), qty = num(x.qty), act = num(x.actual), pl = num(x.plan);
     var o = { id: cut(x.id, 40) || env.uuid(), name: cut(x.name, 2000).replace(/\s*\n\s*/g, ' '), workDate: DATE.test(str(x.workDate)) ? str(x.workDate) : '',
       type: c ? cut(c.type, 100) : cut(x.type, 100), purpose: c ? cut(c.purpose, 200) : cut(x.purpose, 200), spName: c ? cut(c.name, 500) : '', code: c ? str(c.id) : '',
       timeStd: c ? str(c.time) : '', unit: c ? str(c.unit) : '', std: c ? num(c.point) : 0,
-      actual: act > 0 ? r2(Math.min(act, 10000)) : '', qty: qty > 0 ? r2(Math.min(qty, 100000)) : '', link: /^https?:\/\/\S+$/i.test(link) ? link : '' };
+      actual: act > 0 ? r2(Math.min(act, 10000)) : '', plan: pl > 0 ? r2(Math.min(pl, 24)) : '',
+      qty: qty > 0 ? r2(Math.min(qty, 100000)) : '', link: /^https?:\/\/\S+$/i.test(link) ? link : '' };
     o.g = c && o.qty ? r4(o.std * o.qty) : 0;
     return o;
   }

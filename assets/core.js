@@ -115,6 +115,16 @@ var KPI_RULE = {
 };
 /* Hệ số đánh giá kết quả thực hiện một nhiệm vụ lấy từ Danh mục sản phẩm (Báo cáo đề xuất thí điểm KPI của Tổ giúp việc):
  * điểm giao chuẩn G = điểm chuẩn của mã × số lượng; điểm thực đạt P = G × H × (wH + wQ×Q + wT×T) / (wH + wQ + wT). */
+/** Các loại lỗi người chấm chọn khi trả lại một việc cho cán bộ sửa (Mô hình vận hành hệ thống KPI, Bước 2).
+ *  Ghi lại theo mã để tổng hợp được "lỗi thường gặp" của từng cán bộ qua các kỳ. */
+var KPI_RETURN_KINDS = [
+  ['ct', 'Lỗi chính tả'],
+  ['sl', 'Sai số liệu'],
+  ['tn', 'Thiếu nội dung'],
+  ['td', 'Trích dẫn chưa phù hợp'],
+  ['dt', 'Định dạng, trình bày'],
+  ['kh', 'Khác']
+];
 var KPI_HQT = {
   H: [[1, 'Hoàn thành 100% phạm vi được giao'], [0.8, 'Hoàn thành từ 80% đến dưới 100%'], [0.5, 'Hoàn thành từ 60% đến dưới 80%'], [0, 'Hoàn thành dưới 60%, hoặc sản phẩm không được chấp nhận']],
   Q: [[1, 'Đạt yêu cầu'], [0.8, 'Sai sót cơ bản (có lỗi chính tả, thể thức ở lần trình đầu; thiếu nội dung cơ bản)'], [0.5, 'Sai sót nghiêm trọng (lần trình thứ hai vẫn còn lỗi; phải làm lại từ 50%)'], [0, 'Sản phẩm không sử dụng được']],
@@ -156,7 +166,9 @@ var KPI_LOG_ACTIONS = {
   score: ['sua', 'Chấm điểm, nhận xét, giao việc'], reopen: ['sua', 'Mở lại phiếu đã chốt'], upload: ['them', 'Tải tệp lên'],
   pp2Get: ['xem', 'Xem phiếu PP2'], pp2List: ['xem', 'Xem danh sách đánh giá PP2'], pp2Save: ['sua', 'Lưu kê khai PP2'], pp2Score: ['sua', 'Chấm H, Q, T (PP2)'], pp2Assign: ['them', 'Giao việc (PP2)'],
   feedback: ['sua', 'Phản hồi không tán thành'], taskAccept: ['sua', 'Xác nhận / phản hồi nhiệm vụ được giao'], taskReassign: ['sua', 'Giao lại / rút nhiệm vụ'], taskExtend: ['sua', 'Gia hạn nhiệm vụ'],
+  taskSubmit: ['sua', 'Chuyển việc để chấm điểm'], taskReturn: ['sua', 'Trả lại việc trình chấm'], scoreQueue: ['xem', 'Xem việc chờ chấm'],
   leaderBoard: ['xem', 'Xem Dashboard lãnh đạo'], leaderProfile: ['xem', 'Xem hồ sơ cán bộ (Dashboard lãnh đạo)'], loadDay: ['xem', 'Xem tải công việc trong ngày'], tvOpen: ['xem', 'Mở màn hình chiếu tivi'], ldModel: ['xem', 'Xem giải thích công cụ KPI lãnh đạo'], adminTvUsers: ['sua', 'Phân quyền xem tivi'], adminFeatureUsers: ['sua', 'Phân quyền xem chức năng'],
+  adminUsage: ['xem', 'Xem nhật ký sử dụng'],
   adminLinkSources: ['sua', 'Khai nguồn cập nhật KPI từ link'], adminLinkSync: ['sua', 'Cập nhật KPI từ link'], adminLinkDone: ['sua', 'Ghi kết quả cập nhật KPI từ link'],
   assignBoard: ['xem', 'Xem trang Giao việc'], assignMany: ['them', 'Giao việc cho nhiều người'],
   evidenceSources: ['xem', 'Xem tệp kết quả của cấp dưới'], evidenceBorrow: ['them', 'Lấy tệp kết quả của cấp dưới'], evidenceAdd: ['them', 'Thêm minh chứng'], evidenceRemove: ['xoa', 'Xoá minh chứng'], evidenceGet: ['xem', 'Mở minh chứng'],
@@ -283,7 +295,14 @@ function KPI_createCore(store, env) {
     else store.insert('Config', { id: key, value: v });
   }
   function publicConfig() {
-    return { orgName: cfg('orgName', 'Ủy ban Mặt trận Tổ quốc Việt Nam'), ratings: cfg('ratings', KPI_DEFAULT_RATINGS), rule: rule() };
+    return { orgName: cfg('orgName', 'Ủy ban Mặt trận Tổ quốc Việt Nam'), ratings: cfg('ratings', KPI_DEFAULT_RATINGS), rule: rule(), scoreCode: str(cfg('scoreCode', '')), returnKinds: KPI_RETURN_KINDS, dayClock: dayClock() };
+  }
+  var KPI_DAY_CLOCK = { ke: '16:30', cham: '17:30' }; // kê khai trước 16h30, chấm trước 17h30 (Mô hình vận hành KPI)
+  var HHMM = /^([01]\d|2[0-3]):[0-5]\d$/;
+  /** Mốc giờ trong ngày đang áp dụng: giá trị quản trị đã đặt, sai hoặc thiếu thì lấy mặc định. */
+  function dayClock() {
+    var v = cfg('dayClock', {}) || {};
+    return { ke: HHMM.test(str(v.ke)) ? str(v.ke) : KPI_DAY_CLOCK.ke, cham: HHMM.test(str(v.cham)) ? str(v.cham) : KPI_DAY_CLOCK.cham };
   }
   /** Các ngưỡng xếp loại đang áp dụng: giá trị quản trị đã đặt, thiếu thì lấy mặc định. */
   function rule() {
@@ -350,6 +369,14 @@ function KPI_createCore(store, env) {
     var rm = rank(me), ro = rank(owner);
     if (rm > KPI_LEVELS.pho.rank || !str(me.unitId) || !unitWithin(owner.unitId, me.unitId)) return false;
     return rm < ro || (ro === KPI_LEVELS.truong.rank && str(owner.unitId) !== str(me.unitId));
+  }
+  /** Người chấm mà cán bộ đã chọn cho một việc (khai ở ô meta của dòng việc). */
+  function taskRv(t) { return str((t && t.x ? t.x : {}).rv); }
+  /** Những người cán bộ được chọn để chuyển việc sang chấm điểm: đúng quy tắc giao việc (cấp trên trong cây, Trưởng, Phó đơn vị). */
+  function reviewerList(owner) {
+    return store.all('Users').filter(function (u) { return on(u.active) && canAssign(u, owner); })
+      .sort(function (a, b) { return rank(a) - rank(b) || str(a.fullName).localeCompare(str(b.fullName), 'vi'); })
+      .map(function (u) { return { id: str(u.id), fullName: str(u.fullName), title: str(u.title), unitId: str(u.unitId), level: str(u.level) || 'canbo' }; });
   }
   function pub(u, full) {
     var o = {
@@ -447,6 +474,10 @@ function KPI_createCore(store, env) {
     if (has(t.progress)) out.progress = pct(t.progress);              // tiến độ %, để trống coi như đã xong
     if (bonusOf(t.bonus)) out.bonus = bonusOf(t.bonus);               // điểm thưởng cán bộ đề xuất (%)
     if (DATE.test(str(t.workDate))) out.workDate = str(t.workDate);      // ngày thực hiện (cách kê của PP2, lưu chung một dòng)
+    if (DATE.test(str(t.workTo)) && str(t.workTo) > str(out.workDate || '')) { // việc kéo dài nhiều ngày: giờ được chia đều cho các ngày làm việc
+      out.x = out.x || {};
+      out.x.wt = str(t.workTo);
+    }
     if (num(t.actual) > 0) out.actual = r2(Math.min(num(t.actual), 10000)); // giờ thực tế
     if (num(t.plan) > 0) out.plan = r2(Math.min(num(t.plan), 24));     // giờ dự kiến cán bộ kê từ đầu ngày (để tính tải trong ngày)
     if (on(t.repeat)) out.repeat = true;                       // việc lặp lại: tự đưa sang kỳ sau
@@ -827,6 +858,7 @@ function KPI_createCore(store, env) {
     evidenceOf(owner.id, period.id).forEach(function (x) { (evd[str(x.taskId)] || (evd[str(x.taskId)] = [])).push(evidenceOut(x)); });
     out.ev.tasks.forEach(function (t) { if (evd[t.id]) t.ev = evd[t.id]; });
     out.canUpload = !!env.evidence;
+    out.reviewers = reviewerList(owner); // để cán bộ chọn người chấm cho từng việc
     out.rule = rule();
     out.workHours = workHours(period);
     var rated = find('Ratings', str(period.id) + '|' + str(owner.id));
@@ -903,7 +935,12 @@ function KPI_createCore(store, env) {
     tasks.forEach(function (t, i) { // việc trong danh mục: 5 mức A–E hoặc để trống cả, hoặc chọn đủ
       if (t.code && !t.locked && t.s.some(function (v) { return v; }) && !KPI_calc(t.s)) err('Công việc số ' + (i + 1) + ' (mã ' + t.code + '): muốn điều chỉnh theo A–E thì chọn đủ 5 mức, không thì để trống cả 5.');
     });
-    tasks.forEach(function (t) { if (old[t.id] && old[t.id].x) t.x = old[t.id].x; }); // giữ thông tin giao nhận, gia hạn
+    tasks.forEach(function (t) { // giữ thông tin giao nhận, gia hạn, trình chấm; riêng ngày kết thúc thì lấy theo lần kê mới nhất
+      var wt = (t.x || {}).wt;
+      if (old[t.id] && old[t.id].x) t.x = old[t.id].x;
+      if (wt) { t.x = t.x || {}; t.x.wt = wt; }
+      else if (t.x && t.x.wt && old[t.id]) delete t.x.wt;
+    });
     tasks.forEach(function (t, i) {
       if (t.locked) { seen[t.id] = true; return; }
       if (seen[t.id]) t.id = env.uuid();
@@ -1022,7 +1059,7 @@ function KPI_createCore(store, env) {
     (Array.isArray(d.tasks) ? d.tasks : []).slice(0, 400).forEach(function (x) {
       x = x || {};
       var t = byId[str(x.id)], note = cut(x.note, 1000);
-      if (t && lim && str(t.by) !== str(me.id)) err('Anh/chị chỉ xác nhận được công việc do chính mình giao; các việc khác do người phụ trách trực tiếp của cán bộ đánh giá.');
+      if (t && lim && str(t.by) !== str(me.id) && taskRv(t) !== str(me.id)) err('Anh/chị chỉ xác nhận được công việc do chính mình giao hoặc do cán bộ chuyển sang cho anh/chị chấm; các việc khác do người phụ trách trực tiếp của cán bộ đánh giá.');
       if (!t) {
         if (!x.isNew || unlock) return;
         t = cleanTask({ code: x.code, name: x.name, product: x.product, qty: x.qty, month: x.month, deadline: x.deadline, workDate: x.workDate, actual: x.actual, plan: x.plan }, period, catMap);
@@ -1057,6 +1094,7 @@ function KPI_createCore(store, env) {
           t.m = m; t.note = note; t.locked = true; t.mBy = str(me.id); t.mDate = at.date; t.mTime = at.time;
           confirmTask(t, x);
         }
+        if (t.x && t.x.sb) delete t.x.sb; // chấm xong thì việc ra khỏi danh sách chờ chấm
       }
       n++;
     });
@@ -1076,7 +1114,128 @@ function KPI_createCore(store, env) {
     writeTasks(id, owner.id, period, tasks);
     log(id, me, assign ? 'Giao ' + n + ' công việc' : unlock ? 'Nhận xét, cho sửa lại ' + n + ' công việc' : 'Chấm điểm ' + n + ' công việc' + (added ? ' (thêm mới ' + added + ')' : ''),
       done ? 'Đã chấm đủ, điểm công nhận: ' + patch.finalTotal : '');
+    if (!assign) creditScoring(me, period); // chấm xong (hoặc cho sửa lại) thì tính lại việc chấm điểm trong phiếu của người chấm
     return A.getEvaluation(me, { periodId: period.id, userId: owner.id });
+  };
+
+  /* ---------- Chấm điểm cho cán bộ cũng là một việc của người chấm ----------
+   * Mỗi kỳ một dòng trong phiếu của người chấm, số lượng = số việc của cán bộ khác mà người đó đã chấm xong.
+   * Giờ chuẩn, điểm chuẩn lấy theo mã sản phẩm quản trị khai ở Quản trị › Cấu hình (để trống thì không ghi nhận).
+   * Dòng này đã được cấp trên chấm thì giữ nguyên, không cộng thêm nữa. */
+  var SCORE_TASK = 'cham-';
+  function scoredCount(me, periodId) {
+    var evs = {}, done = {}, n = 0;
+    store.all('Evaluations').forEach(function (e) { if (str(e.periodId) === str(periodId) && str(e.userId) !== str(me.id)) evs[str(e.id)] = 1; });
+    store.all('Reviews').forEach(function (r) { if (evs[str(r.evalId)] && str(r.lock) === 'Khoá' && str(r.reviewerId) === str(me.id)) done[str(r.evalId) + '|' + str(r.id)] = 1; });
+    // chỉ tính việc chính cán bộ đã chọn mình để chấm; việc mình chấm theo nhiệm vụ phụ trách thường xuyên không cộng vào đây
+    store.all('Tasks').forEach(function (r) {
+      if (!done[str(r.evalId) + '|' + str(r.id)]) return;
+      var x = {};
+      try { x = JSON.parse(str(r.meta) || '{}') || {}; } catch (e) { x = {}; }
+      if (str(x.rv) === str(me.id)) n++;
+    });
+    return n;
+  }
+  function creditScoring(me, period) {
+    var code = str(cfg('scoreCode', ''));
+    if (!code || !on(me.selfEval) || phaseOf(period) === 'khoa') return;
+    var cat = find('Catalog', code);
+    if (!cat) return;
+    var n = scoredCount(me, period.id);
+    var ev = evalOf(period.id, me.id), evId;
+    if (ev) evId = str(ev.id);
+    else {
+      if (!n || phaseOf(period) !== 'mo') return; // chỉ tự lập phiếu cho người chấm khi kỳ còn mở nhập
+      evId = env.uuid();
+      store.insert('Evaluations', headerRow({ id: evId, periodId: str(period.id), userId: str(me.id), status: 'nhap', updatedAt: nowIso() }));
+    }
+    var tasks = loadTasks(evId), id = SCORE_TASK + str(period.id), row = tasks.filter(function (t) { return t.id === id; })[0];
+    if (row && row.locked) return;          // cấp trên đã chấm dòng này thì giữ nguyên, không cộng thêm
+    if (!row && !n) return;
+    if (!row) {
+      row = cleanTask({ id: id, code: code, name: cut(cat.name, 2000), qty: n }, period, catalogMap());
+      row.x = { auto: 'cham' };
+      tasks.push(row);
+    } else if (!n) {
+      tasks.splice(tasks.indexOf(row), 1); // không còn việc nào được chuyển đến và đã chấm: bỏ dòng đi
+    } else if (num(row.qty) === n) return;
+    if (n) row.qty = n;
+    writeTasks(evId, str(me.id), period, tasks);
+    store.update('Evaluations', evId, { taskCount: tasks.length, selfTotal: sumPoints(tasks, 's'), hours: hoursOf(tasks), updatedAt: nowIso() });
+  }
+
+  /* ---------- Cán bộ chuyển việc để chấm điểm, người được chọn trả lại nếu sai ---------- */
+  /** Cán bộ chọn người phụ trách chấm cho một việc rồi chuyển sang (bỏ trống reviewerId để thu hồi). */
+  A.taskSubmit = function (me, d) {
+    var c = ownTask(me, d), t = c.t, x = t.x || {};
+    if (t.locked) err('Công việc này đã được chấm, không chuyển lại được.');
+    var rv = cut(d.reviewerId, 30).trim();
+    if (!rv) {
+      delete x.rv; delete x.sb; t.x = x;
+      return saveTaskSet(c, me, 'Thu hồi việc đã trình chấm', '“' + t.name.slice(0, 80) + '”');
+    }
+    var r = find('Users', rv) || err('Không tìm thấy người phụ trách có CCCD ' + rv + '.');
+    if (!canAssign(r, me)) err('Không chuyển được cho ' + str(r.fullName) + ': người chấm phải là cấp trên trong cây phụ trách, hoặc Trưởng, Phó đơn vị của anh/chị.');
+    x.rv = str(r.id); x.sb = nowIso(); delete x.rt; t.x = x;
+    return saveTaskSet(c, me, 'Chuyển việc để chấm điểm', '“' + t.name.slice(0, 80) + '” → ' + str(r.fullName));
+  };
+  /** Mã các loại lỗi hợp lệ người chấm đã chọn (bỏ mã lạ, bỏ trùng). */
+  function returnKinds(v) {
+    var ok = {}, out = [];
+    KPI_RETURN_KINDS.forEach(function (k) { ok[k[0]] = 1; });
+    (Array.isArray(v) ? v : [v]).forEach(function (k) { k = str(k).trim(); if (ok[k] && out.indexOf(k) < 0) out.push(k); });
+    return out;
+  }
+  function returnLabels(ks) {
+    var by = {};
+    KPI_RETURN_KINDS.forEach(function (k) { by[k[0]] = k[1]; });
+    return (ks || []).map(function (k) { return by[str(k)] || str(k); });
+  }
+  /** Người được chọn trả lại việc chưa chấm (ví dụ cán bộ chọn sai mã công việc), kèm lý do để cán bộ sửa. */
+  A.taskReturn = function (me, d) {
+    var period = needPeriod(d.periodId);
+    if (phaseOf(period) === 'khoa') err('Kỳ đánh giá đã khoá.');
+    var owner = find('Users', d.userId) || err('Không tìm thấy cán bộ.');
+    var ev = evalOf(period.id, owner.id) || err('Cán bộ chưa có phiếu ở kỳ này.');
+    var tasks = loadTasks(ev.id), t = tasks.filter(function (x) { return x.id === str(d.taskId); })[0] || err('Không tìm thấy công việc.');
+    if (taskRv(t) !== str(me.id)) err('Chỉ người được cán bộ chuyển việc sang mới trả lại được việc này.');
+    if (t.locked) err('Công việc đã chấm xong, không trả lại được.');
+    var note = cut(d.note, 1000), kinds = returnKinds(d.kinds);
+    if (!kinds.length) err('Hãy chọn ít nhất một loại lỗi để cán bộ biết cần sửa gì.');
+    if (kinds.indexOf('kh') >= 0 && !note) err('Chọn loại lỗi “Khác” thì phải ghi rõ lý do trả lại.');
+    var x = t.x || {};
+    x.rt = { by: str(me.id), at: nowIso(), k: kinds, note: note };
+    x.rts = (Array.isArray(x.rts) ? x.rts : []).concat([{ by: str(me.id), at: x.rt.at, k: kinds }]).slice(-10); // giữ lại để tổng hợp lỗi thường gặp
+    delete x.sb; delete x.rv; t.x = x;
+    writeTasks(ev.id, owner.id, period, tasks);
+    var cur = str(ev.status);
+    store.update('Evaluations', ev.id, { taskCount: tasks.length, selfTotal: sumPoints(tasks, 's'), hours: hoursOf(tasks),
+      status: cur === 'cho_duyet' || cur === 'da_chot' ? 'yeu_cau_sua' : cur, updatedAt: nowIso() });
+    log(ev.id, me, 'Trả lại việc trình chấm', '“' + t.name.slice(0, 80) + '”: ' + returnLabels(kinds).join(', ') + (note ? ' – ' + note : ''));
+    return A.getEvaluation(me, { periodId: period.id, userId: owner.id });
+  };
+  /** Danh sách việc cán bộ đã chuyển sang cho mình chấm trong một kỳ (chỉ đọc). */
+  A.scoreQueue = function (me, d) {
+    // chỉ người có thể được cán bộ chọn chấm mới mở được trang này (cùng điều kiện với quyền giao việc)
+    if (!on(me.isAdmin) && rank(me) > KPI_LEVELS.pho.rank && !(reportsMap()[str(me.id)] || []).length && !Object.keys(extraIds(me)).length) {
+      err('Trang này dành cho người được cán bộ chuyển việc sang chấm điểm.');
+    }
+    var period = needPeriod(d.periodId), pre = preTasks(), names = {}, units = {}, out = [], mine = 0;
+    store.all('Users').forEach(function (u) { names[str(u.id)] = str(u.fullName); units[str(u.id)] = str(u.unitId); });
+    store.all('Evaluations').forEach(function (e) {
+      if (str(e.periodId) !== str(period.id) || str(e.userId) === str(me.id)) return;
+      loadTasks(str(e.id), pre).forEach(function (t) {
+        if (taskRv(t) !== str(me.id) || !(t.x || {}).sb) return;
+        if (t.locked) { mine++; return; }
+        out.push({ userId: str(e.userId), userName: names[str(e.userId)] || '', unitId: units[str(e.userId)] || '', taskId: t.id,
+          name: t.name, code: str(t.code), unit: str(t.code ? t.unit : ''), qty: num(t.qty), month: str(t.month),
+          deadline: str(t.deadline), doneDate: str(t.doneDate), hours: num(t.hours), std: num(t.std), at: str((t.x || {}).sb), evStatus: str(e.status) });
+      });
+    });
+    out.sort(function (a, b) { return str(a.at).localeCompare(str(b.at)) || str(a.userName).localeCompare(str(b.userName), 'vi'); });
+    var now2 = nowVn(), ck = dayClock();
+    return { period: periodOut(period), today: now2.slice(0, 10), now: now2.slice(11, 16), clock: ck,
+      pastCham: now2.slice(11, 16) >= ck.cham, tasks: out, scored: mine, scoreCode: str(cfg('scoreCode', '')) };
   };
 
   A.reopen = function (me, d) {
@@ -1281,12 +1440,33 @@ function KPI_createCore(store, env) {
     { k: 'b5', name: 'Quá tải', hint: 'trên 10 giờ' }
   ];
   function dayBand(hrs) { var h = num(hrs); return h <= 0 ? 'b0' : h < 4 ? 'b1' : h <= 6 ? 'b2' : h <= 8 ? 'b3' : h <= 10 ? 'b4' : 'b5'; }
+  /** Khoảng ngày một việc chiếm: ngày thực hiện đến ngày kết thúc (khai ở ô meta "wt").
+   *  Chưa khai ngày thực hiện thì tạm lấy ngày hoàn thành để số liệu cũ vẫn dùng được (đánh dấu guess). */
+  function taskSpan(r) {
+    var from = DATE.test(str(r.workDate)) ? str(r.workDate) : '', guess = false, x = {};
+    try { x = JSON.parse(str(r.meta) || '{}') || {}; } catch (e) { x = {}; }
+    if (!from && DATE.test(str(r.doneDate))) { from = str(r.doneDate); guess = true; }
+    if (!from) return { from: '', to: '', guess: false };
+    var to = DATE.test(str(x.wt)) && str(x.wt) > from ? str(x.wt) : from;
+    return { from: from, to: to, guess: guess };
+  }
+  function isWorkDay(date) { var g = new Date(date + 'T00:00:00Z').getUTCDay(); return g !== 0 && g !== 6; }
+  /** Số ngày làm việc (trừ thứ bảy, chủ nhật) trong khoảng, tối đa 120 ngày. */
+  function workDaysBetween(from, to) {
+    var a = new Date(from + 'T00:00:00Z'), b = new Date(to + 'T00:00:00Z'), n = 0, g = 0;
+    while (a <= b && g++ < 120) { var w = a.getUTCDay(); if (w !== 0 && w !== 6) n++; a.setUTCDate(a.getUTCDate() + 1); }
+    return n;
+  }
   /** Số giờ một dòng công việc chiếm trong ngày: ưu tiên giờ dự kiến cán bộ kê, không có thì quy đổi theo giờ chuẩn của mã. */
   function ldDayHours(r, q) { return num(r.plan) > 0 ? Math.round(num(r.plan) * 100) / 100 : ldTaskHours(r, q); }
   /** Kỳ chứa một ngày cụ thể (ngày nằm trong khoảng từ ngày – đến ngày của kỳ). */
   function periodOfDate(date) {
-    var out = null;
-    ldPeriods().forEach(function (p) { if (str(p.startDate) <= date && date <= str(p.endDate)) out = p; });
+    var out = null, span = 0;
+    ldPeriods().forEach(function (p) {
+      if (str(p.startDate) > date || date > str(p.endDate)) return;
+      var d = (new Date(str(p.endDate)) - new Date(str(p.startDate))) || 0;
+      if (!out || d < span) { out = p; span = d; } // kỳ nào ngắn nhất thì sát ngày đó nhất (kỳ tháng thay vì kỳ quý, kỳ năm)
+    });
     return out;
   }
   /** Tải của một ngày: giờ từng cán bộ đã kê cho ngày đó, để thấy ai và phòng/ban nào đang quá tải. Chỉ đọc. */
@@ -1295,23 +1475,35 @@ function KPI_createCore(store, env) {
     var date = DATE.test(str(d.date)) ? str(d.date) : nowVn().slice(0, 10);
     var sc = ldScope(me), period = periodOfDate(date);
     var users = store.all('Users').filter(function (u) { return on(u.active) && on(u.selfEval) && (!sc.ok || sc.ok[str(u.id)]); });
-    var hrs = {}, cnt = {}, items = {};
+    var hrs = {}, cnt = {}, items = {}, noDate = {};
     if (period) {
       var evs = {}, byEval = {};
       store.all('Evaluations').forEach(function (e) { if (str(e.periodId) === str(period.id)) evs[str(e.userId)] = e; });
       users.forEach(function (u) { var e = evs[str(u.id)]; if (e) byEval[str(e.id)] = str(u.id); });
       store.all('Tasks').forEach(function (r) {
         var uid = byEval[str(r.evalId)];
-        if (!uid || str(r.workDate) !== date) return;
-        var q = num(r.qty) || 1, hh = ldDayHours(r, q);
+        if (!uid) return;
+        var sp = taskSpan(r);
+        if (!sp.from) { noDate[uid] = (noDate[uid] || 0) + 1; return; } // việc chưa khai ngày: đếm riêng để nhắc, không tính vào giờ
+        if (date < sp.from || date > sp.to) return;
+        var q = num(r.qty) || 1, days = workDaysBetween(sp.from, sp.to) || 1;
+        var hh = Math.round(ldDayHours(r, q) / days * 100) / 100;      // việc kéo dài nhiều ngày thì chia đều cho số ngày làm việc
+        if (!isWorkDay(date) && days > 1) return;                      // ngày nghỉ trong khoảng thì không gánh giờ
         hrs[uid] = Math.round(((hrs[uid] || 0) + hh) * 100) / 100;
         cnt[uid] = (cnt[uid] || 0) + 1;
-        if ((items[uid] || (items[uid] = [])).length < 30) items[uid].push({ name: cut(r.name, 200), code: str(r.code), hrs: hh, plan: num(r.plan) > 0 });
+        if ((items[uid] || (items[uid] = [])).length < 30) {
+          items[uid].push({ name: cut(r.name, 200), code: str(r.code), hrs: hh, plan: num(r.plan) > 0, days: days,
+            from: sp.from, to: sp.to, guess: sp.guess });
+        }
       });
     }
-    return { today: nowVn().slice(0, 10), date: date, day: KPI_LOAD.day, bands: KPI_DAY_BANDS,
+    var now = nowVn(), clock = dayClock();
+    return { today: now.slice(0, 10), now: now.slice(11, 16), clock: clock, date: date, day: KPI_LOAD.day, bands: KPI_DAY_BANDS,
+      // đã quá hạn kê khai của ngày đang xem chưa (ngày đã qua thì coi như đã quá hạn)
+      pastKe: date < now.slice(0, 10) || (date === now.slice(0, 10) && now.slice(11, 16) >= clock.ke),
+      pastCham: date < now.slice(0, 10) || (date === now.slice(0, 10) && now.slice(11, 16) >= clock.cham),
       period: period ? periodOut(period) : null,
-      people: users.map(function (u) { var id = str(u.id); return { user: pub(u), hrs: hrs[id] || 0, n: cnt[id] || 0, items: items[id] || [] }; }) };
+      people: users.map(function (u) { var id = str(u.id); return { user: pub(u), hrs: hrs[id] || 0, n: cnt[id] || 0, items: items[id] || [], noDate: noDate[id] || 0 }; }) };
   };
   function ldScope(me) {
     var map = reportsMap();
@@ -1377,6 +1569,7 @@ function KPI_createCore(store, env) {
       var c = cat[str(t.code)];
       return { id: t.id, name: cut(t.name, 200), type: c ? str(c.type) : str(t.product), code: t.code || '', qty: t.qty, wd: t.workDate || '', dl: t.deadline || '',
         dn: t.mDone || t.doneDate || '', lk: t.locked ? 1 : 0, ev: evd[t.id] || t.link ? 1 : 0, fb: t.fb ? (t.fbDone ? 2 : 1) : 0, by: t.by ? names[t.by] || '' : '',
+        rt: ((t.x || {}).rts || []).reduce(function (a, r) { return a.concat(r.k || []); }, []),
         H: has(t.H) ? t.H : null, Q: has(t.Q) ? t.Q : null, T: has(t.T) ? t.T : null, date: str(t.mDate || '') };
     });
     var rated = find('Ratings', str(period.id) + '|' + str(owner.id));
@@ -2317,6 +2510,21 @@ function KPI_createCore(store, env) {
     if (ratings.length) ratings[ratings.length - 1].min = 0;
     setCfg('orgName', cut(c.orgName, 300));
     setCfg('ratings', ratings);
+    if (c.dayClock) {
+      var dc = {};
+      ['ke', 'cham'].forEach(function (k) {
+        var t = str(c.dayClock[k]).trim();
+        if (t && !HHMM.test(t)) err('Mốc giờ "' + t + '" không hợp lệ, hãy ghi theo dạng 16:30.');
+        dc[k] = t || KPI_DAY_CLOCK[k];
+      });
+      if (dc.cham <= dc.ke) err('Hạn chấm trong ngày phải sau hạn kê khai.');
+      setCfg('dayClock', dc);
+    }
+    if (has(c.scoreCode)) { // mã sản phẩm ghi nhận việc "chấm điểm cho cán bộ" vào phiếu của người chấm
+      var sc = cut(c.scoreCode, 30).trim();
+      if (sc && !find('Catalog', sc)) err('Mã sản phẩm ' + sc + ' không có trong Danh mục sản phẩm.');
+      setCfg('scoreCode', sc);
+    }
     if (c.rule) {
       var rl = {};
       Object.keys(KPI_RULE).forEach(function (k) { var v = num(c.rule[k]); rl[k] = has(c.rule[k]) && v >= 0 && v <= 100 ? v : KPI_RULE[k]; });

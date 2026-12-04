@@ -137,7 +137,7 @@
   }
 
   /* ---------- Khung trang ---------- */
-  var NAV_GROUP = { ldtong: 'DASHBOARD LÃNH ĐẠO', ldcanbo: 'DASHBOARD LÃNH ĐẠO', ldhoso: 'DASHBOARD LÃNH ĐẠO', ldsosanh: 'DASHBOARD LÃNH ĐẠO', ldngay: 'DASHBOARD LÃNH ĐẠO', kpild: 'DASHBOARD LÃNH ĐẠO', chieutivi: 'DASHBOARD LÃNH ĐẠO', tudanhgia: 'ĐÁNH GIÁ KPI PP1', duyet: 'ĐÁNH GIÁ KPI PP1', pp2: 'ĐÁNH GIÁ KPI PP2', pp2duyet: 'ĐÁNH GIÁ KPI PP2' };
+  var NAV_GROUP = { ldtong: 'DASHBOARD LÃNH ĐẠO', ldcanbo: 'DASHBOARD LÃNH ĐẠO', ldhoso: 'DASHBOARD LÃNH ĐẠO', ldsosanh: 'DASHBOARD LÃNH ĐẠO', ldngay: 'DASHBOARD LÃNH ĐẠO', kpild: 'DASHBOARD LÃNH ĐẠO', chieutivi: 'DASHBOARD LÃNH ĐẠO', tudanhgia: 'ĐÁNH GIÁ KPI PP1', duyet: 'ĐÁNH GIÁ KPI PP1', pp2: 'ĐÁNH GIÁ KPI PP2', pp2duyet: 'ĐÁNH GIÁ KPI PP2', chamcho: 'ĐÁNH GIÁ KPI PP2' };
   function navOpen() { try { return JSON.parse(localStorage.getItem('kpi_nav') || '{}') || {}; } catch (e) { return {}; } }
   function navItems() {
     var u = S.user, items = [['tongquan', 'Tổng quan']];
@@ -148,6 +148,7 @@
     if (S.canPp1 && S.hasReports) items.push(['duyet', 'Đánh giá cấp dưới']);
     if (u.selfEval) items.push(['pp2', 'Tự đánh giá']);                                   // nhóm ĐÁNH GIÁ KPI PP2
     if (S.hasReports || u.isAdmin) items.push(['pp2duyet', 'Đánh giá cấp dưới']);
+    if (S.canAssign || S.hasReports || u.isAdmin) items.push(['chamcho', 'Việc chờ chấm']); // việc cán bộ chuyển sang để mình chấm điểm
     if (S.hasReports || u.isAdmin) items.push(['baocao', 'KPI tổng hợp']);
     if ((S.config.rule || {}).useRating && (S.hasReports || u.isAdmin || u.isStaff || u.isVoter)) items.push(['xeploai', 'Xếp loại']);
     items.push(['tieuchi', 'Bảng tiêu chí']);
@@ -260,14 +261,14 @@
     if (f) f.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
   }
 
-  var TITLES = { tongquan: 'Tổng quan', tudanhgia: 'Phiếu tự đánh giá', phieu: 'Phiếu đánh giá', duyet: 'Đánh giá cấp dưới', baocao: 'KPI tổng hợp', xeploai: 'Xếp loại chất lượng', pp2: 'Tự đánh giá (PP2)', pp2duyet: 'Đánh giá cấp dưới (PP2)', pp2phieu: 'Phiếu đánh giá (PP2)', ldtong: 'Dashboard lãnh đạo', ldcanbo: 'Dashboard lãnh đạo', ldhoso: 'Dashboard lãnh đạo', ldsosanh: 'Dashboard lãnh đạo', ldngay: 'Tải công việc trong ngày', kpild: 'KPI lãnh đạo', giaoviec: 'Giao việc và theo dõi tiến độ', quantri: 'Quản trị hệ thống', tieuchi: 'Bảng tiêu chí chấm điểm', matkhau: 'Đổi mật khẩu' };
+  var TITLES = { tongquan: 'Tổng quan', tudanhgia: 'Phiếu tự đánh giá', phieu: 'Phiếu đánh giá', duyet: 'Đánh giá cấp dưới', baocao: 'KPI tổng hợp', xeploai: 'Xếp loại chất lượng', pp2: 'Tự đánh giá (PP2)', pp2duyet: 'Đánh giá cấp dưới (PP2)', pp2phieu: 'Phiếu đánh giá (PP2)', ldtong: 'Dashboard lãnh đạo', ldcanbo: 'Dashboard lãnh đạo', ldhoso: 'Dashboard lãnh đạo', ldsosanh: 'Dashboard lãnh đạo', ldngay: 'Tải công việc trong ngày', chamcho: 'Việc cán bộ chuyển đến chờ chấm điểm', kpild: 'KPI lãnh đạo', giaoviec: 'Giao việc và theo dõi tiến độ', quantri: 'Quản trị hệ thống', tieuchi: 'Bảng tiêu chí chấm điểm', matkhau: 'Đổi mật khẩu' };
   var renderSeq = 0;
   async function render() {
     modal.innerHTML = '';
     if (!S.user) return renderLogin();
     var parts = location.hash.replace(/^#\/?/, '').split('/');
     var route = parts[0] || 'tongquan', arg = parts[1] ? decodeURIComponent(parts[1]) : '';
-    var allowed = navItems().map(function (n) { return n[0]; }).concat(S.canPp1 && (S.hasReports || S.user.isAdmin || S.canAssign) ? ['phieu'] : []).concat(S.hasReports || S.user.isAdmin ? ['pp2phieu'] : []);
+    var allowed = navItems().map(function (n) { return n[0]; }).concat(S.canPp1 && (S.hasReports || S.user.isAdmin || S.canAssign) ? ['phieu'] : []).concat(S.hasReports || S.user.isAdmin || S.canAssign ? ['pp2phieu'] : []);
     if (S.user.mustChange) route = 'matkhau';
     else if (allowed.indexOf(route) < 0) route = 'tongquan';
     if (route === 'chieutivi') { // lấy mã trình chiếu rồi chuyển sang trang tivi; trang đó tự chạy, tự cập nhật mỗi giờ
@@ -276,9 +277,9 @@
     }
     var seq = ++renderSeq;
     S.pp2 = route.indexOf('pp2') === 0; // PP2 dùng chung phiếu, dữ liệu và mọi chức năng với PP1, chỉ khác cách trình bày bảng và cách chấm
-    var view = shell(route, TITLES[route], ['tongquan', 'tudanhgia', 'phieu', 'duyet', 'baocao', 'xeploai', 'giaoviec', 'pp2', 'pp2duyet', 'pp2phieu', 'ldtong', 'ldcanbo', 'ldhoso', 'ldsosanh', 'ldngay'].indexOf(route) >= 0);
+    var view = shell(route, TITLES[route], ['tongquan', 'tudanhgia', 'phieu', 'duyet', 'baocao', 'xeploai', 'giaoviec', 'pp2', 'pp2duyet', 'pp2phieu', 'ldtong', 'ldcanbo', 'ldhoso', 'ldsosanh', 'ldngay', 'chamcho'].indexOf(route) >= 0);
     try {
-      var needPeriod = ['tongquan', 'tudanhgia', 'phieu', 'duyet', 'baocao', 'xeploai', 'giaoviec', 'pp2', 'pp2duyet', 'pp2phieu', 'ldtong', 'ldcanbo', 'ldhoso', 'ldsosanh'].indexOf(route) >= 0;
+      var needPeriod = ['tongquan', 'tudanhgia', 'phieu', 'duyet', 'baocao', 'xeploai', 'giaoviec', 'pp2', 'pp2duyet', 'pp2phieu', 'ldtong', 'ldcanbo', 'ldhoso', 'ldsosanh', 'chamcho'].indexOf(route) >= 0;
       if (needPeriod && !S.periodId) {
         view.innerHTML = '<div class="card">Chưa có kỳ đánh giá nào. ' + (S.user.isAdmin ? 'Vào <a href="#/quantri/periods">Quản trị › Kỳ đánh giá</a> để tạo.' : 'Vui lòng liên hệ quản trị viên.') + '</div>';
         return;
@@ -301,6 +302,7 @@
       else if (route === 'ldhoso') { var ld3 = await Promise.all([ldData(), ldProfile(arg)]); html = ldProfileHtml(ld3[0], ld3[1]); }
       else if (route === 'ldsosanh') { var ld4 = await ldData(); html = ldCompareHtml(ld4, await ldCmpTrends()); }
       else if (route === 'ldngay') html = ldayHtml(await ldayData()); // tải trong ngày: tự chọn ngày, không phụ thuộc kỳ đang chọn
+      else if (route === 'chamcho') html = cqHtml(await api('scoreQueue', { periodId: S.periodId }));
       else if (route === 'pp2duyet') html = reviewHtml(await api('overview', { periodId: S.periodId, p2: 1 }));
       else if (route === 'xeploai') { RT = await api('rating', { periodId: S.periodId }); html = ratingHtml(); }
       else if (route === 'tudanhgia' || route === 'phieu') {
@@ -669,7 +671,15 @@
     while ((y < +b[0] || (y === +b[0] && m <= +b[1])) && out.length < 36) { out.push('T' + m + '/' + y); if (++m > 12) { m = 1; y++; } }
     return out.length ? out : ['T' + (+a[1] || 1) + '/' + (+a[0] || new Date().getFullYear())];
   }
-  function blankTask() { return { id: newId(), name: '', product: 'Công văn', qty: 1, month: E.months[E.months.length - 1], s: [0, 0, 0, 0, 0], link: '' }; }
+  function vnToday() { return new Date(Date.now() + 7 * 3600000).toISOString().slice(0, 10); }
+  /** Ngày thực hiện điền sẵn cho dòng mới: hôm nay, nhưng không ra ngoài khoảng của kỳ. */
+  function defWorkDate() {
+    var p = (E && E.d && E.d.period) || {}, t = vnToday();
+    if (p.startDate && t < p.startDate) return p.startDate;
+    if (p.endDate && t > p.endDate) return p.endDate;
+    return t;
+  }
+  function blankTask() { return { id: newId(), name: '', product: 'Công văn', qty: 1, month: E.months[E.months.length - 1], s: [0, 0, 0, 0, 0], link: '', workDate: defWorkDate() }; }
   function sumPoints(key) {
     var sum = 0;
     E.tasks.forEach(function (t) { var c = cK(t, key); if (c) sum += (Number(t.qty) || 0) * c.point; });
@@ -686,9 +696,10 @@
     E = { d: d, tasks: JSON.parse(JSON.stringify(d.ev.tasks || [])), months: periodMonths(d.period), canMgr: p.canScore, onlyMine: !!p.limited, sel: {}, editing: {}, orig: {} };
     E.tasks.forEach(function (t) {
       if (!t.s) t.s = [0, 0, 0, 0, 0];
+      if (!t.workTo) t.workTo = ((t.x || {}).wt) || ''; // việc kéo dài nhiều ngày: ngày kết thúc lưu trong ô ghi tự động
       if (E.canMgr && t.code && !t.locked && (t.H === undefined || t.H === null)) { t.H = 1; t.Q = 1; t.T = suggestT(t); } // điền sẵn: hoàn thành đủ, đạt yêu cầu, tiến độ theo hạn
       if (E.canMgr && !t.code && !KPI_calc(t.m)) t.m = (KPI_calc(t.pm) ? t.pm : t.s).slice(); // điền sẵn: việc lặp lại lấy kết quả chấm kỳ trước, việc khác theo mức cán bộ tự chọn; người đánh giá đổi được
-      if (E.canMgr && !t.locked) E.sel[t.id] = true;                                // mặc định chọn sẵn các việc chưa chấm
+      if (E.canMgr && !t.locked && (!p.limited || t.by === S.user.id || rvOf(t) === S.user.id)) E.sel[t.id] = true; // mặc định chọn sẵn các việc chưa chấm mà mình được chấm
       if (E.canMgr && !t.locked) { // điền sẵn phần xác nhận theo cán bộ kê; người đánh giá đổi được
         if (t.mProgress == null) t.mProgress = t.progress != null ? t.progress : 100;
         if (!t.mDone) t.mDone = t.doneDate || '';
@@ -735,7 +746,7 @@
   function taskRow(t, ti) {
     var canAll = E.d.perms.canEdit, mgr = E.canMgr, selfScore = E.d.perms.selfScore, fixing = !!E.editing[t.id];
     var edit = (canAll && (!t.locked || (selfScore && fixing))) || (mgr && t.isNew); // cán bộ sửa việc chưa bị khoá; người tự chấm bấm Sửa để sửa việc đã chấm; người phụ trách sửa việc mình vừa thêm
-    var mEdit = mgr && (!t.locked || fixing || t.isNew) && (!E.onlyMine || t.isNew || t.by === S.user.id);                               // người phụ trách: việc đã chấm phải bấm Sửa mới đổi được
+    var mEdit = mgr && (!t.locked || fixing || t.isNew) && (!E.onlyMine || t.isNew || t.by === S.user.id || rvOf(t) === S.user.id); // việc cán bộ chuyển sang nhờ chấm cũng do mình chấm                               // người phụ trách: việc đã chấm phải bấm Sửa mới đổi được
     var months = E.months.indexOf(t.month) < 0 && t.month ? E.months.concat([t.month]) : E.months;
     var name = edit ? '<textarea rows="3" data-fld="name" data-t="' + ti + '" placeholder="' + (t.isNew ? 'Tên công việc thêm cho cấp dưới' : 'Tên công việc (ghi thật rõ việc đã làm)') + '">' + h(t.name) + '</textarea>' +
       (t.isNew ? '' : '<div class="ev-add no-print"><input type="url" data-fld="link" data-t="' + ti + '" value="' + h(t.link || '') + '" placeholder="Đường dẫn minh chứng (không bắt buộc)">' +
@@ -1148,6 +1159,12 @@
     if (tab === 'config') {
       var rs = (S.config.ratings || []).concat([{ name: '', min: '' }]);
       return tabs + '<div class="card" style="max-width:640px"><label class="f"><span>Tên cơ quan (hiện trên phiếu, báo cáo)</span><input type="text" id="cfgOrg" value="' + h(S.config.orgName) + '"></label>' +
+        '<label class="f"><span>Mã sản phẩm ghi nhận công việc chấm điểm cho cán bộ (để trống thì không ghi nhận)</span><input type="text" id="cfgScoreCode" value="' + h(S.config.scoreCode || '') + '" placeholder="ví dụ: CV01"></label>' +
+        '<h3 style="margin:16px 0 8px">Mốc giờ trong ngày</h3>' +
+        '<div class="cfg-clock"><label class="f"><span>Cán bộ kê khai trước</span><input type="time" id="cfgKe" value="' + h(dayClock().ke) + '"></label>' +
+        '<label class="f"><span>Lãnh đạo chấm trước</span><input type="time" id="cfgCham" value="' + h(dayClock().cham) + '"></label></div>' +
+        '<p class="muted small">Hai mốc này hiện trên trang <b>Tải trong ngày</b> và <b>Việc chờ chấm</b>, kèm đếm ngược và cảnh báo khi quá hạn mà còn người chưa kê hoặc còn việc chưa chấm.</p>' +
+        '<p class="muted small">Mỗi khi chấm xong một việc của cán bộ, phần mềm tự thêm vào phiếu của người chấm một dòng “chấm điểm cho cán bộ” ở kỳ đó, số lượng bằng số việc đã chấm, giờ chuẩn và điểm chuẩn lấy theo mã này trong <a href="#/quantri/catalog">Danh mục sản phẩm</a>.</p>' +
         '<h3 style="margin:8px 0">Mức xếp loại theo điểm phiếu cá nhân (không bắt buộc)</h3><table class="tbl"><thead><tr><th>Tên mức xếp loại</th><th class="num">Từ điểm</th></tr></thead><tbody>' +
         rs.map(function (r) { return '<tr data-rating><td><input type="text" value="' + h(r.name) + '" placeholder="Thêm mức mới (không bắt buộc)"></td><td class="num"><input type="number" min="0" step="any" value="' + h(r.min) + '"></td></tr>'; }).join('') +
         '</tbody></table><p class="muted small">Để trống nếu cơ quan chưa quy định xếp loại. Nếu đặt: mức thấp nhất luôn tính từ 0 điểm; xoá tên để bỏ một mức.</p>' +
@@ -1441,7 +1458,7 @@
       run(el, async function () {
         var rl = {};
         document.querySelectorAll('[data-rule]').forEach(function (x) { rl[x.dataset.rule] = x.value; });
-        S.config = await api('adminSaveConfig', { config: { orgName: $('#cfgOrg').value, ratings: ratings, rule: rl } });
+        S.config = await api('adminSaveConfig', { config: { orgName: $('#cfgOrg').value, scoreCode: $('#cfgScoreCode').value, dayClock: { ke: $('#cfgKe').value, cham: $('#cfgCham').value }, ratings: ratings, rule: rl } });
         await render();
         toast('Đã lưu cấu hình.');
       });
@@ -1742,7 +1759,11 @@
     { k: 'b5', name: 'Quá tải', hint: 'trên 10 giờ' }
   ];
   function ldayBand(hrs) { var x = Number(hrs) || 0; return x <= 0 ? 'b0' : x < 4 ? 'b1' : x <= 6 ? 'b2' : x <= 8 ? 'b3' : x <= 10 ? 'b4' : 'b5'; }
-  function ldayInfo(k) { return LDAY_BANDS.filter(function (b) { return b.k === k; })[0] || LDAY_BANDS[0]; }
+  /** Tên và mô tả của một dải: ưu tiên bảng máy chủ trả về để hai nơi không lệch nhau. */
+  function ldayInfo(k) {
+    var list = (LDAY.d && LDAY.d.bands && LDAY.d.bands.length) ? LDAY.d.bands : LDAY_BANDS;
+    return list.filter(function (b) { return b.k === k; })[0] || list[0];
+  }
   function ldayTag(k) { var b = ldayInfo(k); return '<span class="lday-tag ' + k + '">' + h(b.name) + '</span>'; }
   async function ldayData(force) {
     if (force) LDAY.key = '';
@@ -1796,7 +1817,8 @@
     if (!order.length) return '<div class="muted">Không có cán bộ nào trong phạm vi anh/chị phụ trách.</div>';
     return order.map(function (id) {
       return '<h4 class="lday-h">' + h(unitName(id) || 'Chưa xếp đơn vị') + '</h4><div class="lday-grid">' + by[id].map(function (p) {
-        var k = ldayBand(p.hrs), tip = p.items.length ? p.items.map(function (x) { return '• ' + x.name + ' (' + ldN(x.hrs, 1) + ' giờ' + (x.plan ? ', cán bộ kê' : ', theo giờ chuẩn') + ')'; }).join('\n') : 'Ngày này chưa kê việc nào.';
+        var k = ldayBand(p.hrs), tip = p.items.length ? p.items.map(function (x) { return '• ' + x.name + ' (' + ldN(x.hrs, 1) + ' giờ' + (x.plan ? ', cán bộ kê' : ', theo giờ chuẩn') +
+          ((x.days || 1) > 1 ? ', việc ' + x.days + ' ngày làm việc nên chia đều' : '') + (x.guess ? ', tạm tính theo ngày hoàn thành vì chưa khai ngày thực hiện' : '') + ')'; }).join('\n') : 'Ngày này chưa kê việc nào.';
         return '<button type="button" class="lday-one ' + k + '" data-act="ldGo" data-go="#/ldhoso/' + encodeURIComponent(p.user.id) + '" title="' + h(tip) + '">' +
           '<span class="nm">' + h(p.user.fullName) + '</span><span class="hh">' + ldN(p.hrs, 1) + ' giờ</span><span class="st">' + h(ldayInfo(k).name) + ' · ' + p.n + ' việc</span></button>';
       }).join('') + '</div>';
@@ -1814,10 +1836,23 @@
       (over.length ? '<b class="warn">Quá tải (trên 10 giờ): ' + over.slice(0, 6).map(function (p) { return h(p.user.fullName) + ' ' + ldN(p.hrs, 1) + ' giờ'; }).join(', ') + (over.length > 6 ? ' và ' + (over.length - 6) + ' người khác' : '') + '.</b> ' : 'Không ai vượt 10 giờ trong ngày. ') +
       (idle.length ? 'Chưa kê việc nào: <b>' + idle.length + '</b> cán bộ.' : 'Mọi cán bộ đều đã kê việc.') + '</p></div>';
     if (!d.period) sum = '<div class="ld-quick">' + ldIc('chart') + '<p>Ngày ' + h(fdate(d.date)) + ' không nằm trong kỳ đánh giá nào nên chưa có số liệu. Hãy chọn một ngày khác, hoặc nhờ quản trị tạo kỳ cho tháng này.</p></div>';
-    return '<div class="ld">' + head + crumb +
+    return '<div class="ld">' + head + crumb + clockBar(d, '', d.pastKe && idle.length) +
+      (d.pastKe && idle.length ? '<div class="clk-warn">Đã quá hạn kê khai ' + hhmmText((d.clock || dayClock()).ke) + ' mà <b>' + idle.length + ' cán bộ</b> chưa kê việc nào: ' +
+        idle.slice(0, 8).map(function (p) { return h(p.user.fullName); }).join(', ') + (idle.length > 8 ? ' và ' + (idle.length - 8) + ' người khác' : '') + '.</div>' : '') +
+      ldayNoDateHtml(d) +
       '<div class="ld-grid g0">' + ldPanel('bank', 'TẢI CỦA CÁC BAN, VĂN PHÒNG', ldayUnitsHtml(d)) + '</div>' +
       '<div class="ld-grid g0">' + ldPanel('people', 'TẢI CỦA TỪNG CÁN BỘ', ldayPeopleHtml(d)) + '</div>' +
       '<div class="ld-grid g0">' + ldPanel('target', 'NHẬN ĐỊNH NHANH', sum) + '</div></div>';
+  }
+  /** Việc chưa khai ngày thực hiện thì không tính được vào ngày nào: nhắc để cán bộ bổ sung, nêu đích danh người còn nhiều nhất. */
+  function ldayNoDateHtml(d) {
+    var who = (d.people || []).filter(function (p) { return (p.noDate || 0) > 0; }).sort(function (a, b) { return b.noDate - a.noDate; });
+    if (!who.length) return '';
+    var tot = who.reduce(function (s, p) { return s + p.noDate; }, 0);
+    return '<div class="clk-warn nd">Còn <b>' + tot + ' việc</b> chưa khai ngày thực hiện nên chưa tính vào tải của ngày nào: ' +
+      who.slice(0, 8).map(function (p) { return h(p.user.fullName) + ' (' + p.noDate + ')'; }).join(', ') +
+      (who.length > 8 ? ' và ' + (who.length - 8) + ' người khác' : '') +
+      '. Đề nghị cán bộ mở phiếu, điền “Ngày thực hiện” cho các việc này.</div>';
   }
   ACT.ldayNow = function () { LDAY.date = ''; LDAY.key = ''; render(); };
   ACT.ldayRe = function () { ldayData(true).then(function () { render(); toast('Đã lấy lại số liệu mới nhất.'); }); };
@@ -1906,7 +1941,12 @@
       .map(function (x) { return '<button type="button" class="ld-idx i-' + x[1] + '" data-act="ldGo" data-go="#/pp2phieu/' + encodeURIComponent(o.id) + '" title="Mở phiếu đánh giá"><i>' + x[0] + '</i><b>' + x[2] + '</b><span>' + x[3] + '</span></button>'; }).join('');
     var T = pf.tasks, late = T.filter(function (t) { return t.dl && ((t.dn && t.dn > t.dl) || (!t.dn && !t.lk && t.dl < pf.today)); }).length, noEv = T.filter(function (t) { return !t.ev; }).length, fbs = Math.max(pf.fbs, T.filter(function (t) { return t.fb; }).length);
     var withDl = T.filter(function (t) { return t.dl; }).length, scored = T.filter(function (t) { return t.lk; }), qAvg = scored.filter(function (t) { return t.Q != null; }), qv = qAvg.length ? qAvg.reduce(function (s, t) { return s + Number(t.Q); }, 0) / qAvg.length : null;
-    var errs = [['Chậm tiến độ (quá hạn hoàn thành)', late, 'việc'], ['Thiếu minh chứng', noEv, 'việc'], ['Bị yêu cầu sửa, đánh giá lại', pf.redo, 'lần'], ['Phản hồi không tán thành kết quả', fbs, 'lần']].map(function (x) {
+    // các loại lỗi người chấm đã chọn khi trả lại việc, cộng dồn theo danh mục của Mô hình vận hành KPI
+    var rtN = {};
+    T.forEach(function (t) { (t.rt || []).forEach(function (k) { rtN[k] = (rtN[k] || 0) + 1; }); });
+    var rtRows = (S.config.returnKinds || RETURN_KINDS).filter(function (k) { return rtN[k[0]]; })
+      .sort(function (a, b) { return rtN[b[0]] - rtN[a[0]]; }).map(function (k) { return [k[1], rtN[k[0]], 'lần']; });
+    var errs = rtRows.concat([['Chậm tiến độ (quá hạn hoàn thành)', late, 'việc'], ['Thiếu minh chứng', noEv, 'việc'], ['Bị yêu cầu sửa, đánh giá lại', pf.redo, 'lần'], ['Phản hồi không tán thành kết quả', fbs, 'lần']]).map(function (x) {
       return '<button type="button" class="ld-err' + (x[1] ? '' : ' ok') + '" data-act="ldGo" data-go="#/pp2phieu/' + encodeURIComponent(o.id) + '" title="Mở phiếu để xem chi tiết"><span>' + x[0] + '</span><b>' + (x[1] ? x[1] + ' ' + x[2] : 'Không') + '</b></button>';
     }).join('');
     var stOf = function (t) { return t.lk ? ['Đã chấm', 'ld-green', '✓'] : pf.status === 'yeu_cau_sua' ? ['Cần bổ sung', 'ld-red', '!'] : pf.status === 'cho_duyet' || pf.status === 'da_chot' ? ['Chờ duyệt', 'ld-amber', '◷'] : ['Đang soạn', 'ld-gray', '…']; };
@@ -2247,7 +2287,9 @@
     var td = function (label, cls, inner) { return '<td data-l="' + label + '"' + (cls ? ' class="' + cls + '"' : '') + '>' + inner + '</td>'; };
     var hq = function (k) { return td({ H: 'Hệ số hoàn thành', Q: 'Hệ số chất lượng', T: 'Hệ số tiến độ' }[k], 'hq', mEdit ? hqtSel(t, ti, k) : (t.locked || (t[k] !== undefined && t[k] !== null && t[k] !== '' && mgr) ? '<b>' + fmt(t[k]) + '</b><div class="muted small">' + h((KPI_HQT[k].filter(function (o) { return o[0] === Number(t[k]); })[0] || ['', ''])[1]) + '</div>' : '<span class="muted">–</span>')); };
     return '<td class="center c-tt">' + (mgr ? '<label class="pick1"><input type="checkbox" data-sel="' + h(t.id) + '"' + (E.sel[t.id] ? ' checked' : '') + ' aria-label="Chọn công việc ' + (ti + 1) + '"><span>' + (ti + 1) + '</span></label>' : (ti + 1)) + '</td><td class="c-name" data-l="Nội dung công việc">' + name + '</td>' +
-      td('Ngày thực hiện', '', edit ? '<input type="date" data-fld="workDate" data-t="' + ti + '" value="' + h(t.workDate || '') + '" aria-label="Ngày thực hiện">' : (t.workDate ? h(fdate(t.workDate)) : '<span class="muted">–</span>')) +
+      td('Ngày thực hiện', '', edit ? '<input type="date" data-fld="workDate" data-t="' + ti + '" value="' + h(t.workDate || '') + '" aria-label="Ngày thực hiện">' +
+        '<div class="wto no-print">đến ngày <input type="date" data-fld="workTo" data-t="' + ti + '" value="' + h(t.workTo || '') + '" min="' + h(t.workDate || '') + '" aria-label="Làm đến ngày (việc kéo dài nhiều ngày)"></div>'
+        : (t.workDate ? h(fdate(t.workDate)) + (t.workTo && t.workTo > t.workDate ? ' – ' + h(fdate(t.workTo)) : '') : '<span class="muted">–</span>')) +
       td('Loại sản phẩm', '', c ? h(c.type) : edit ? '<select data-fld="product" data-t="' + ti + '" aria-label="Sản phẩm">' + opts(M.products.map(function (x) { return [x, x]; }), t.product) + '</select>' : h(t.product)) +
       td('Mục đích', '', c ? h(c.purpose) : '<span class="muted">–</span>') +
       td('Tên sản phẩm', 'c-sp', c ? h(c.name) : '<span class="muted">Việc ngoài danh mục, định mức theo 5 mức A–E</span>' + (edit && !t.isNew ? '<div class="no-print">Tự chọn mức: ' + p2Lv(t, ti, 's') + '</div>' : v.s ? '<div class="small">Tự kê: ' + h(v.s.n) + ' · ' + f4(v.s.point) + ' điểm</div>' : '')) +
@@ -2667,6 +2709,93 @@
       if (E && E.canMgr && E.tasks.some(function (t) { return t.isNew; })) redrawTable();
     }, function () { /* không lấy được thì bỏ qua phần giao nối tiếp */ });
   }
+  /** Mốc thời gian máy chủ ghi theo giờ quốc tế, hiện theo giờ Việt Nam: 04/12/2026 18:37. */
+  function vnTime(iso) {
+    var d = new Date(String(iso || ''));
+    if (!iso || isNaN(d.getTime())) return '';
+    var v = new Date(d.getTime() + 7 * 3600000).toISOString();
+    return fdate(v.slice(0, 10)) + ' ' + v.slice(11, 16);
+  }
+  /* ---------- Việc chờ chấm: những việc cán bộ đã chuyển sang cho mình chấm điểm ---------- */
+  function cqHtml(d) {
+    var rows = d.tasks || [], g = {};
+    rows.forEach(function (t) { (g[t.userId] || (g[t.userId] = { name: t.userName, items: [] })).items.push(t); });
+    var ids = Object.keys(g).sort(function (a, b) { return g[a].name.localeCompare(g[b].name, 'vi'); });
+    var head = '<div class="card"><div class="cq-top"><div><h2 style="margin:0">Việc cán bộ chuyển đến chờ chấm điểm</h2>' +
+      '<div class="muted small">' + h(d.period.name) + ' · tính đến ' + fdate(d.today) + '</div></div>' +
+      '<div class="cq-sum"><b>' + rows.length + '</b> việc chờ chấm<span class="muted"> · đã chấm ' + d.scored + ' việc trong kỳ</span></div></div>' +
+      clockBar(d, 'cham', d.pastCham && rows.length) +
+      (d.pastCham && rows.length ? '<div class="clk-warn">Đã quá hạn chấm ' + hhmmText((d.clock || dayClock()).cham) + ' mà còn <b>' + rows.length + ' việc</b> chưa chấm.</div>' : '') +
+      '<p class="muted small" style="margin:8px 0 0">Cán bộ bấm “Chuyển để chấm điểm” ở từng việc trong phiếu của mình thì việc hiện ở đây. Bấm <b>Mở phiếu để chấm</b> để xác nhận hệ số H, Q, T; nếu cán bộ chọn sai mã công việc thì bấm <b>Trả lại việc</b> ngay trên dòng việc đó trong phiếu.' +
+      (!d.scoreCode && S.user.isAdmin ? ' <b>Lưu ý:</b> chưa khai mã sản phẩm cho việc chấm điểm ở <a href="#/quantri/config">Quản trị › Cấu hình</a> nên công sức chấm điểm chưa được ghi nhận vào phiếu của người chấm.' : '') + '</p></div>';
+    if (!rows.length) return head + '<div class="card muted center">Chưa có việc nào được chuyển đến. Khi cán bộ chuyển việc sang, việc sẽ hiện ở đây.</div>';
+    return head + ids.map(function (uid) {
+      var u = g[uid];
+      return '<div class="card"><div class="cq-who"><b>' + h(u.name) + '</b><span class="badge b-blue">' + u.items.length + ' việc</span>' +
+        '<a class="btn sm primary" href="#/pp2phieu/' + encodeURIComponent(uid) + '">Mở phiếu để chấm</a></div>' +
+        '<div class="tbl-wrap"><table class="tbl"><thead><tr><th class="c-tt">TT</th><th class="c-name">Công việc</th><th>Mã</th><th class="num">Số lượng</th><th>Tháng</th><th>Hạn</th><th>Chuyển lúc</th></tr></thead><tbody>' +
+        u.items.map(function (t, i) {
+          var late = t.deadline && t.deadline < d.today && !t.doneDate;
+          return '<tr><td class="center">' + (i + 1) + '</td><td class="c-name">' + h(t.name) + '</td>' +
+            '<td class="nowrap">' + (t.code ? '<span class="badge b-gray">' + h(t.code) + '</span>' : '<span class="muted">ngoài danh mục</span>') + '</td>' +
+            '<td class="num">' + fmt(t.qty) + (t.unit ? ' <span class="muted small">' + h(t.unit) + '</span>' : '') + '</td>' +
+            '<td class="nowrap">' + h(t.month) + '</td>' +
+            '<td class="nowrap">' + (t.deadline ? (late ? '<b class="late">' + h(fdate(t.deadline)) + '</b>' : h(fdate(t.deadline))) : '<span class="muted">–</span>') + '</td>' +
+            '<td class="nowrap muted small">' + h(vnTime(t.at)) + '</td></tr>';
+        }).join('') + '</tbody></table></div></div>';
+    }).join('');
+  }
+  /* ---------- Mốc giờ trong ngày: kê khai trước 16h30, chấm trước 17h30 ---------- */
+  var DAY_CLOCK = { ke: '16:30', cham: '17:30' };
+  function dayClock() { return S.config.dayClock || DAY_CLOCK; }
+  function hhmmText(t) { return String(t || '').replace(':', 'h'); }
+  /** Còn bao lâu đến mốc giờ, tính theo giờ hiện tại của máy chủ (chuỗi HH:MM). */
+  function clockLeft(now, mark) {
+    var a = String(now || '').split(':'), b = String(mark || '').split(':');
+    if (a.length < 2 || b.length < 2) return null;
+    return (+b[0] * 60 + +b[1]) - (+a[0] * 60 + +a[1]);
+  }
+  function clockText(now, mark, label) {
+    var m = clockLeft(now, mark);
+    if (m === null) return '';
+    if (m <= 0) return '<span class="clk late">Đã quá hạn ' + label + ' ' + hhmmText(mark) + '</span>';
+    var hrs = Math.floor(m / 60), mins = m % 60;
+    return '<span class="clk' + (m <= 60 ? ' soon' : '') + '">Hạn ' + label + ' ' + hhmmText(mark) + ' · còn ' +
+      (hrs ? hrs + ' giờ ' : '') + mins + ' phút</span>';
+  }
+  /** Dải mốc giờ hiện trên đầu trang Tải trong ngày và Việc chờ chấm. */
+  function clockBar(d, which, hideLate) {
+    var c = d.clock || dayClock(), today = d.date ? d.date === d.today : true;
+    if (!today) return '<div class="clk-bar"><span class="clk">Hạn kê khai ' + hhmmText(c.ke) + ' · hạn chấm ' + hhmmText(c.cham) + ' (ngày đã qua)</span></div>';
+    var part = function (mark, label) { // đã có dải cảnh báo đỏ ngay dưới thì không nhắc lại cùng một câu
+      var txt = clockText(d.now, mark, label);
+      return hideLate && / class="clk late"/.test(txt) ? '' : txt;
+    };
+    var bar = (which !== 'cham' ? part(c.ke, 'kê khai') : '') + (which !== 'ke' ? part(c.cham, 'chấm') : '');
+    return bar ? '<div class="clk-bar">' + bar + '</div>' : '';
+  }
+  var RETURN_KINDS = [['ct','Lỗi chính tả'],['sl','Sai số liệu'],['tn','Thiếu nội dung'],['td','Trích dẫn chưa phù hợp'],['dt','Định dạng, trình bày'],['kh','Khác']];
+  function returnKindName(k) { var l = (S.config.returnKinds || RETURN_KINDS).filter(function (x) { return x[0] === k; })[0]; return l ? l[1] : k; }
+  /* ---------- Chuyển việc để chấm điểm: cán bộ chọn người phụ trách cho từng việc ---------- */
+  function rvOf(t) { return String(((t || {}).x || {}).rv || ''); }
+  function rvName(id) { return ((E.d.reviewers || []).filter(function (u) { return u.id === id; })[0] || {}).fullName || ''; }
+  /** Ô chọn người chấm và nút Trình chấm của một dòng việc (chỉ hiện trên phiếu của chính cán bộ, việc chưa chấm). */
+  function rvHtml(t, ti) {
+    var d = E.d, x = t.x || {}, mine = d.owner.id === S.user.id, list = d.reviewers || [], out = '';
+    if (x.rt && (x.rt.note || (x.rt.k || []).length)) out += '<div class="mnote rv"><b>' + h(rvName(x.rt.by) || 'Người chấm') + ' trả lại việc này</b>' +
+      ((x.rt.k || []).length ? '<div class="rt-tags">' + x.rt.k.map(function (k) { return '<span class="badge b-amber">' + h(returnKindName(k)) + '</span>'; }).join('') + '</div>' : '') +
+      (x.rt.note ? '<div>' + h(x.rt.note) + '</div>' : '') +
+      (x.rt.at ? '<div class="muted small">' + h(vnTime(x.rt.at)) + '</div>' : '') + '</div>';
+    if (t.locked) return out + (rvOf(t) ? '<div class="muted small">Người chấm được chọn: ' + h(rvName(rvOf(t)) || rvOf(t)) + '</div>' : '');
+    if (!mine || t.isNew || d.period.phase === 'khoa') return out + (rvOf(t) && !mine ? '<div class="muted small">Cán bộ trình chấm cho: ' + h(rvName(rvOf(t)) || rvOf(t)) + '</div>' : '');
+    if (!list.length) return out;
+    if (x.sb) return out + '<div class="flow no-print rv"><span class="muted small">Đã chuyển cho <b>' + h(rvName(rvOf(t)) || rvOf(t)) + '</b> chấm điểm</span>' +
+      '<button type="button" class="btn sm" data-act="rvBack" data-t="' + ti + '" title="Thu hồi để chọn người khác hoặc sửa lại việc">Thu hồi</button></div>';
+    return out + '<div class="tx no-print rv"><label style="flex:1 1 100%">Chuyển để chấm điểm (không bắt buộc – để trống thì người phụ trách trực tiếp chấm)' +
+      '<select id="rv' + ti + '" aria-label="Người chấm điểm công việc ' + (ti + 1) + '"><option value="">– người phụ trách trực tiếp –</option>' +
+      opts(list.map(function (u) { return [u.id, u.fullName + (u.title ? ' – ' + u.title : '')]; }), rvOf(t)) + '</select></label>' +
+      '<button type="button" class="btn sm primary" data-act="rvGo" data-t="' + ti + '">Chuyển để chấm điểm</button></div>';
+  }
   function flowHtml(t, ti) {
     var d = E.d, x = t.x || {}, mine = d.owner.id === S.user.id, boss = E.canMgr, open = d.period.phase !== 'khoa', out = '', chips = '', st = null;
     if (t.isNew) {
@@ -2677,6 +2806,8 @@
     if (!t.locked) {
       if (x.acc === 'cho') st = ['Chờ xác nhận', 'b-amber'];
       else if (x.acc === 'fb') st = ['Đã phản hồi, chờ giao lại', 'b-amber'];
+      else if (x.sb) st = ['Đã trình chấm', 'b-blue'];
+      else if (x.rt) st = ['Bị trả lại, cần sửa', 'b-amber'];
       else if (t.note) st = ['Bị trả lại, cần sửa', 'b-amber'];
       else if (d.ev.status === 'cho_duyet') st = ['Chờ đánh giá', 'b-blue'];
       else if (x.acc === 'ok') st = ['Đã xác nhận', 'b-blue'];
@@ -2688,7 +2819,9 @@
     if (chips) out += '<div class="tags">' + chips + '</div>';
     if (x.src && x.src.n) out += '<div class="muted small">Nhiệm vụ nguồn: ' + h(x.src.n) + '</div>';
     if (x.fbNote) out += '<div class="mnote fb"><b>Cán bộ phản hồi nhiệm vụ chưa hợp lý' + (x.acc === 'fb' ? ' (chờ người giao xử lý)' : ' (đã giao lại)') + ':</b> ' + h(x.fbNote) + '</div>';
+    out += rvHtml(t, ti);
     var btn = '';
+    if (!t.locked && open && rvOf(t) === S.user.id && !mine) btn += '<button type="button" class="btn sm warn" data-act="taskBack" data-t="' + ti + '" title="Cán bộ chọn sai mã công việc hoặc kê chưa đúng: trả lại để cán bộ sửa">Trả lại việc</button>';
     if (mine && open && x.acc === 'cho') btn += '<button type="button" class="btn sm ok" data-act="taskOk" data-t="' + ti + '">Xác nhận nhiệm vụ</button>' +
       (x.fbUsed ? '' : '<button type="button" class="btn sm warn" data-act="taskFb" data-t="' + ti + '">Phản hồi chưa hợp lý</button>');
     var adm = !boss && S.user.isAdmin && !mine && !!t.by; // quản trị: gia hạn, giao lại, rút việc đã giao thay người giao
@@ -2854,6 +2987,43 @@
   };
   ACT.taskRe = function (el) { flowCall(el, 'taskReassign', {}, 'Đã giao lại; nhiệm vụ chuyển sang Đã xác nhận.'); };
   ACT.taskDrop = function (el) { if (confirm('Rút công việc này khỏi phiếu của cán bộ?')) flowCall(el, 'taskReassign', { drop: 1 }, 'Đã rút công việc.'); };
+  ACT.rvGo = function (el) {
+    var v = (($('#rv' + el.dataset.t) || {}).value || '').trim();
+    if (!v) return toast('Chọn người chấm ở ô bên trên rồi bấm Chuyển để chấm điểm.', true);
+    flowCall(el, 'taskSubmit', { reviewerId: v }, 'Đã chuyển việc sang bảng việc của người được chọn.');
+  };
+  ACT.rvBack = function (el) { flowCall(el, 'taskSubmit', { reviewerId: '' }, 'Đã thu hồi việc đã trình chấm.'); };
+  /** Hộp thoại trả lại việc: chọn loại lỗi theo danh mục rồi ghi thêm lý do nếu cần. */
+  function returnDialog(taskName) {
+    var kinds = S.config.returnKinds || RETURN_KINDS;
+    return new Promise(function (resolve) {
+      modal.innerHTML = '<form class="dlg" style="max-width:560px"><h2>Trả lại việc cho cán bộ sửa</h2>' +
+        '<p class="muted small">' + h(taskName) + '</p>' +
+        '<fieldset class="rt-kinds"><legend>Loại lỗi <span class="req">*</span></legend>' +
+        kinds.map(function (k) { return '<label class="chk"><input type="checkbox" name="k" value="' + h(k[0]) + '">' + h(k[1]) + '</label>'; }).join('') +
+        '</fieldset>' +
+        '<label class="f"><span>Ghi chú cho cán bộ (bắt buộc nếu chọn “Khác”)</span>' +
+        '<textarea name="note" rows="3" placeholder="Ví dụ: chọn sai mã công việc, mã đúng là CV01"></textarea></label>' +
+        '<div class="actions"><button type="button" class="btn" data-x>Huỷ</button><button class="btn warn">Trả lại việc</button></div></form>';
+      var form = $('form', modal);
+      $('[data-x]', form).onclick = function () { modal.innerHTML = ''; resolve(null); };
+      form.onsubmit = function (ev) {
+        ev.preventDefault();
+        var ks = [...form.querySelectorAll('input[name=k]:checked')].map(function (i) { return i.value; });
+        var note = form.elements.note.value.trim();
+        if (!ks.length) return toast('Hãy chọn ít nhất một loại lỗi.', true);
+        if (ks.indexOf('kh') >= 0 && !note) return toast('Chọn “Khác” thì phải ghi rõ lý do trả lại.', true);
+        modal.innerHTML = '';
+        resolve({ kinds: ks, note: note });
+      };
+    });
+  }
+  ACT.taskBack = async function (el) {
+    var t = E.tasks[+el.dataset.t];
+    var r = await returnDialog(t.name);
+    if (!r) return;
+    flowCall(el, 'taskReturn', r, 'Đã trả lại việc cho cán bộ sửa.');
+  };
   ACT.taskExt = function (el) {
     var v = ($('#ext' + el.dataset.t) || {}).value;
     if (!v) return toast('Chọn hạn hoàn thành mới ở ô ngày bên cạnh rồi bấm Gia hạn.', true);

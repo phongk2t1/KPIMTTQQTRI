@@ -570,3 +570,33 @@ button.ld-state, button.ld-err { width: 100%; } button.ld-idx { text-align: cent
 .ld-hbar .nm small { display: block; font-weight: 600; font-size: 11.5px; color: #63718a; } .ld-rank .br b.hp { min-width: 84px; font-size: 14.5px; text-align: right; line-height: 1.15; } .ld-rank .br b.hp small { display: block; font-size: 12px; font-weight: 700; color: #63718a; }
 .ld-cols .laht, .ld-cols .lant, .ld-cols .lqt, .ld-cols .lut, .ld-cols .vh, .ld-cols .vn { paint-order: stroke; stroke: #fff; stroke-width: 3.5px; stroke-linejoin: round; }
 .ld-sumline .ld-chip { flex: none; }
+
+/* Chuyển việc để chấm điểm, trang Việc chờ chấm */
+.tx.rv { background: #f2f7ff; border-color: #c9ddfb }
+.flow.rv { align-items: center; gap: 8px; flex-wrap: wrap }
+.mnote.rv { border-left: 3px solid #f59e0b; background: #fff8e8 }
+.cq-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; flex-wrap: wrap }
+.cq-sum { font-size: 15px; white-space: nowrap }
+.cq-sum b { font-size: 24px; color: #2b7de9 }
+.cq-who { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 8px }
+.cq-who a { margin-left: auto }
+.late { color: #e5383b }
+
+/* Mốc giờ trong ngày, danh mục loại lỗi khi trả lại việc */
+.clk-bar { display: flex; gap: 10px; flex-wrap: wrap; margin: 0 0 12px }
+.clk { display: inline-flex; align-items: center; gap: 6px; padding: 5px 12px; border-radius: 999px; background: #eef4fd; color: #1f4f8f; font-size: 13px; font-weight: 600 }
+.clk.soon { background: #fff3d6; color: #8a5a00 }
+.clk.late { background: #fdeaea; color: #b4232b }
+.clk-warn { margin: 0 0 12px; padding: 10px 14px; border-radius: 12px; border-left: 4px solid #e5383b; background: #fdeaea; color: #7d1a20; font-size: 14px }
+.cfg-clock { display: flex; gap: 12px; flex-wrap: wrap }
+.cfg-clock .f { flex: 1 1 180px }
+.rt-kinds { border: 1px solid #dbe3ef; border-radius: 12px; padding: 10px 14px; margin: 0 0 12px }
+.rt-kinds legend { font-weight: 700; padding: 0 6px; font-size: 14px }
+.rt-kinds .chk { display: block; margin: 4px 0 }
+.rt-kinds .req { color: #e5383b }
+.rt-tags { display: flex; gap: 6px; flex-wrap: wrap; margin: 4px 0 }
+
+/* Ô "đến ngày" cho việc kéo dài nhiều ngày (giờ được chia đều cho các ngày làm việc) */
+.wto { margin-top: 4px; font-size: 12px; color: var(--muted); display: flex; align-items: center; gap: 4px; white-space: nowrap; }
+.wto input { flex: 1 1 auto; min-width: 0; margin: 0; }
+.clk-warn.nd { background: #eff6ff; border-color: #bfdbfe; color: #1e3a8a; }

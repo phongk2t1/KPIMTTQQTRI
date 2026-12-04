@@ -137,11 +137,11 @@
   }
 
   /* ---------- Khung trang ---------- */
-  var NAV_GROUP = { ldtong: 'DASHBOARD LÃNH ĐẠO', ldcanbo: 'DASHBOARD LÃNH ĐẠO', ldhoso: 'DASHBOARD LÃNH ĐẠO', ldsosanh: 'DASHBOARD LÃNH ĐẠO', kpild: 'DASHBOARD LÃNH ĐẠO', chieutivi: 'DASHBOARD LÃNH ĐẠO', tudanhgia: 'ĐÁNH GIÁ KPI PP1', duyet: 'ĐÁNH GIÁ KPI PP1', pp2: 'ĐÁNH GIÁ KPI PP2', pp2duyet: 'ĐÁNH GIÁ KPI PP2' };
+  var NAV_GROUP = { ldtong: 'DASHBOARD LÃNH ĐẠO', ldcanbo: 'DASHBOARD LÃNH ĐẠO', ldhoso: 'DASHBOARD LÃNH ĐẠO', ldsosanh: 'DASHBOARD LÃNH ĐẠO', ldngay: 'DASHBOARD LÃNH ĐẠO', kpild: 'DASHBOARD LÃNH ĐẠO', chieutivi: 'DASHBOARD LÃNH ĐẠO', tudanhgia: 'ĐÁNH GIÁ KPI PP1', duyet: 'ĐÁNH GIÁ KPI PP1', pp2: 'ĐÁNH GIÁ KPI PP2', pp2duyet: 'ĐÁNH GIÁ KPI PP2' };
   function navOpen() { try { return JSON.parse(localStorage.getItem('kpi_nav') || '{}') || {}; } catch (e) { return {}; } }
   function navItems() {
     var u = S.user, items = [['tongquan', 'Tổng quan']];
-    if (S.canLd && (S.hasReports || u.isAdmin)) items.push(['ldtong', 'Toàn cơ quan'], ['ldcanbo', 'Khối lượng theo cán bộ'], ['ldhoso', 'Hồ sơ cán bộ'], ['ldsosanh', 'So sánh cán bộ'], ['kpild', 'KPI lãnh đạo (15 công cụ)']); // nhóm DASHBOARD LÃNH ĐẠO, chỉ người được phân quyền (Quản trị › Phân quyền chức năng); mục cuối hiện trang kpi-lanh-dao.html trong khung
+    if (S.canLd && (S.hasReports || u.isAdmin)) items.push(['ldtong', 'Toàn cơ quan'], ['ldcanbo', 'Khối lượng theo cán bộ'], ['ldhoso', 'Hồ sơ cán bộ'], ['ldsosanh', 'So sánh cán bộ'], ['ldngay', 'Tải trong ngày'], ['kpild', 'KPI lãnh đạo (15 công cụ)']); // nhóm DASHBOARD LÃNH ĐẠO, chỉ người được phân quyền (Quản trị › Phân quyền chức năng); mục cuối hiện trang kpi-lanh-dao.html trong khung
     if (S.canTv) items.push(['chieutivi', 'Chiếu tivi']); // chỉ quản trị và người được phân quyền; mở trang tivi-kpi.html toàn màn hình
     if (S.canPp1 && u.selfEval) items.push(['tudanhgia', 'Tự đánh giá']);            // nhóm ĐÁNH GIÁ KPI PP1, chỉ người được phân quyền
     if (S.canAssign) items.push(['giaoviec', 'Giao việc']);
@@ -222,7 +222,7 @@
         tasks: sent.map(function (t) { var x = t.isNew ? { isNew: true, name: t.name, product: t.product, qty: t.qty, month: t.month, m: t.m, note: t.note } : { id: t.id, m: t.m, note: t.note };
           x.progress = t.mProgress; x.doneDate = t.mDone; x.bonus = t.mBonus; x.ot = !!t.ot; x.oq = !!t.oq; // phần người phụ trách xác nhận
           if (t.isNew && t.src) x.src = t.src; // giao nối tiếp từ việc của người giao
-          if (t.isNew) { x.workDate = t.workDate; x.actual = t.actual; }
+          if (t.isNew) { x.workDate = t.workDate; x.actual = t.actual; x.plan = t.plan; }
           if (t.code) { x.code = t.code; x.h = t.H; x.q = t.Q; x.t = t.T; x.deadline = t.deadline; } // việc trong Danh mục sản phẩm
           return x;
         })
@@ -260,7 +260,7 @@
     if (f) f.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
   }
 
-  var TITLES = { tongquan: 'Tổng quan', tudanhgia: 'Phiếu tự đánh giá', phieu: 'Phiếu đánh giá', duyet: 'Đánh giá cấp dưới', baocao: 'KPI tổng hợp', xeploai: 'Xếp loại chất lượng', pp2: 'Tự đánh giá (PP2)', pp2duyet: 'Đánh giá cấp dưới (PP2)', pp2phieu: 'Phiếu đánh giá (PP2)', ldtong: 'Dashboard lãnh đạo', ldcanbo: 'Dashboard lãnh đạo', ldhoso: 'Dashboard lãnh đạo', ldsosanh: 'Dashboard lãnh đạo', kpild: 'KPI lãnh đạo', giaoviec: 'Giao việc và theo dõi tiến độ', quantri: 'Quản trị hệ thống', tieuchi: 'Bảng tiêu chí chấm điểm', matkhau: 'Đổi mật khẩu' };
+  var TITLES = { tongquan: 'Tổng quan', tudanhgia: 'Phiếu tự đánh giá', phieu: 'Phiếu đánh giá', duyet: 'Đánh giá cấp dưới', baocao: 'KPI tổng hợp', xeploai: 'Xếp loại chất lượng', pp2: 'Tự đánh giá (PP2)', pp2duyet: 'Đánh giá cấp dưới (PP2)', pp2phieu: 'Phiếu đánh giá (PP2)', ldtong: 'Dashboard lãnh đạo', ldcanbo: 'Dashboard lãnh đạo', ldhoso: 'Dashboard lãnh đạo', ldsosanh: 'Dashboard lãnh đạo', ldngay: 'Tải công việc trong ngày', kpild: 'KPI lãnh đạo', giaoviec: 'Giao việc và theo dõi tiến độ', quantri: 'Quản trị hệ thống', tieuchi: 'Bảng tiêu chí chấm điểm', matkhau: 'Đổi mật khẩu' };
   var renderSeq = 0;
   async function render() {
     modal.innerHTML = '';
@@ -276,7 +276,7 @@
     }
     var seq = ++renderSeq;
     S.pp2 = route.indexOf('pp2') === 0; // PP2 dùng chung phiếu, dữ liệu và mọi chức năng với PP1, chỉ khác cách trình bày bảng và cách chấm
-    var view = shell(route, TITLES[route], ['tongquan', 'tudanhgia', 'phieu', 'duyet', 'baocao', 'xeploai', 'giaoviec', 'pp2', 'pp2duyet', 'pp2phieu', 'ldtong', 'ldcanbo', 'ldhoso', 'ldsosanh'].indexOf(route) >= 0);
+    var view = shell(route, TITLES[route], ['tongquan', 'tudanhgia', 'phieu', 'duyet', 'baocao', 'xeploai', 'giaoviec', 'pp2', 'pp2duyet', 'pp2phieu', 'ldtong', 'ldcanbo', 'ldhoso', 'ldsosanh', 'ldngay'].indexOf(route) >= 0);
     try {
       var needPeriod = ['tongquan', 'tudanhgia', 'phieu', 'duyet', 'baocao', 'xeploai', 'giaoviec', 'pp2', 'pp2duyet', 'pp2phieu', 'ldtong', 'ldcanbo', 'ldhoso', 'ldsosanh'].indexOf(route) >= 0;
       if (needPeriod && !S.periodId) {
@@ -300,6 +300,7 @@
       else if (route === 'ldcanbo') html = ldStaffHtml(await ldData());
       else if (route === 'ldhoso') { var ld3 = await Promise.all([ldData(), ldProfile(arg)]); html = ldProfileHtml(ld3[0], ld3[1]); }
       else if (route === 'ldsosanh') { var ld4 = await ldData(); html = ldCompareHtml(ld4, await ldCmpTrends()); }
+      else if (route === 'ldngay') html = ldayHtml(await ldayData()); // tải trong ngày: tự chọn ngày, không phụ thuộc kỳ đang chọn
       else if (route === 'pp2duyet') html = reviewHtml(await api('overview', { periodId: S.periodId, p2: 1 }));
       else if (route === 'xeploai') { RT = await api('rating', { periodId: S.periodId }); html = ratingHtml(); }
       else if (route === 'tudanhgia' || route === 'phieu') {
@@ -1727,6 +1728,100 @@
     return '<div class="ld-donut"><svg viewBox="0 0 120 120" role="img" aria-label="Loại công việc"><g transform="rotate(-90 60 60)">' + arcs + '</g><text class="n" x="60" y="60" text-anchor="middle">' + tasks.length + '</text><text class="t" x="60" y="74" text-anchor="middle">công việc</text></svg>' +
       '<ul>' + keys.map(function (k, i) { return '<li><i style="background:' + LD_COL[i % LD_COL.length] + '"></i>' + h(k) + ' (' + Math.round(by[k] / tasks.length * 100) + '%)</li>'; }).join('') + '</ul></div>';
   }
+  /* ---------- Trang 5: Tải công việc trong ngày (6 dải màu) ----------
+   * Cán bộ kê giờ dự kiến từ đầu ngày; lãnh đạo mở trang này là thấy ngay ai đang quá tải và Ban/Văn phòng nào đang quá tải.
+   * Giờ của một việc = giờ dự kiến cán bộ kê; bỏ trống thì quy đổi theo giờ chuẩn của mã sản phẩm.
+   * Đơn vị tính bằng tổng giờ của Ban/Văn phòng chia số cán bộ, cùng một dải màu. Chỉ đọc, không ghi gì. */
+  var LDAY = { date: '', key: '', d: null, open: '' };
+  var LDAY_BANDS = [
+    { k: 'b0', name: 'Chưa kê việc nào', hint: '0 giờ' },
+    { k: 'b1', name: 'Ít việc', hint: 'dưới 4 giờ' },
+    { k: 'b2', name: 'Nhẹ', hint: 'từ 4 đến 6 giờ' },
+    { k: 'b3', name: 'Vừa sức', hint: 'trên 6 đến 8 giờ' },
+    { k: 'b4', name: 'Tải cao', hint: 'trên 8 đến 10 giờ' },
+    { k: 'b5', name: 'Quá tải', hint: 'trên 10 giờ' }
+  ];
+  function ldayBand(hrs) { var x = Number(hrs) || 0; return x <= 0 ? 'b0' : x < 4 ? 'b1' : x <= 6 ? 'b2' : x <= 8 ? 'b3' : x <= 10 ? 'b4' : 'b5'; }
+  function ldayInfo(k) { return LDAY_BANDS.filter(function (b) { return b.k === k; })[0] || LDAY_BANDS[0]; }
+  function ldayTag(k) { var b = ldayInfo(k); return '<span class="lday-tag ' + k + '">' + h(b.name) + '</span>'; }
+  async function ldayData(force) {
+    if (force) LDAY.key = '';
+    if (LDAY.key !== (LDAY.date || '?') || !LDAY.d) {
+      LDAY.d = await api('loadDay', LDAY.date ? { date: LDAY.date } : {});
+      LDAY.date = LDAY.d.date; LDAY.key = LDAY.date;
+    }
+    return LDAY.d;
+  }
+  /** Gom giờ của từng cán bộ về Ban/Văn phòng: tổng giờ, số cán bộ, giờ bình quân một người (số dùng để tô màu đơn vị). */
+  function ldayUnits(d) {
+    var by = {}, order = [];
+    d.people.forEach(function (p) {
+      var id = ldDept(p.user.unitId) || '';
+      if (!by[id]) { by[id] = { id: id, n: 0, hrs: 0, over: 0, idle: 0, tasks: 0 }; order.push(id); }
+      var u = by[id];
+      u.n++; u.hrs = Math.round((u.hrs + p.hrs) * 100) / 100; u.tasks += p.n;
+      if (ldayBand(p.hrs) === 'b5') u.over++;
+      if (p.hrs <= 0) u.idle++;
+    });
+    return order.map(function (id) {
+      var u = by[id];
+      u.avg = u.n ? Math.round(u.hrs / u.n * 100) / 100 : 0; u.band = ldayBand(u.avg); u.name = unitName(id) || 'Chưa xếp đơn vị';
+      return u;
+    }).sort(function (a, b) { return b.avg - a.avg; });
+  }
+  function ldayLegend() {
+    return '<div class="lday-leg">' + LDAY_BANDS.map(function (b) {
+      return '<span class="lday-lg ' + b.k + '"><i></i><b>' + h(b.name) + '</b> <em>' + h(b.hint) + '</em></span>';
+    }).join('') + '</div>';
+  }
+  function ldayUnitsHtml(d) {
+    var us = ldayUnits(d);
+    if (!us.length) return '<div class="muted">Không có cán bộ nào trong phạm vi anh/chị phụ trách.</div>';
+    return ldayLegend() + '<div class="lday-units">' + us.map(function (u) {
+      return '<div class="lday-unit ' + u.band + '"><h4>' + h(u.name) + '</h4>' +
+        '<div class="big">' + ldN(u.avg, 1) + ' <span>giờ/người</span></div>' +
+        ldayTag(u.band) +
+        '<p class="muted small">Tổng <b>' + ldN(u.hrs, 1) + ' giờ</b> · <b>' + u.n + '</b> cán bộ · ' + u.tasks + ' việc' +
+        (u.over ? ' · <b class="warn">' + u.over + ' người quá tải</b>' : '') + (u.idle ? ' · ' + u.idle + ' người chưa kê' : '') + '</p></div>';
+    }).join('') + '</div>' +
+      '<p class="muted small" style="margin:10px 0 0">Màu của Ban/Văn phòng lấy theo <b>tổng giờ của cả đơn vị chia số cán bộ</b>, đúng thang màu của từng cán bộ.</p>';
+  }
+  function ldayPeopleHtml(d) {
+    var by = {}, order = [];
+    d.people.slice().sort(function (a, b) { return b.hrs - a.hrs || a.user.fullName.localeCompare(b.user.fullName, 'vi'); }).forEach(function (p) {
+      var id = ldDept(p.user.unitId) || '';
+      if (!by[id]) { by[id] = []; order.push(id); }
+      by[id].push(p);
+    });
+    if (!order.length) return '<div class="muted">Không có cán bộ nào trong phạm vi anh/chị phụ trách.</div>';
+    return order.map(function (id) {
+      return '<h4 class="lday-h">' + h(unitName(id) || 'Chưa xếp đơn vị') + '</h4><div class="lday-grid">' + by[id].map(function (p) {
+        var k = ldayBand(p.hrs), tip = p.items.length ? p.items.map(function (x) { return '• ' + x.name + ' (' + ldN(x.hrs, 1) + ' giờ' + (x.plan ? ', cán bộ kê' : ', theo giờ chuẩn') + ')'; }).join('\n') : 'Ngày này chưa kê việc nào.';
+        return '<button type="button" class="lday-one ' + k + '" data-act="ldGo" data-go="#/ldhoso/' + encodeURIComponent(p.user.id) + '" title="' + h(tip) + '">' +
+          '<span class="nm">' + h(p.user.fullName) + '</span><span class="hh">' + ldN(p.hrs, 1) + ' giờ</span><span class="st">' + h(ldayInfo(k).name) + ' · ' + p.n + ' việc</span></button>';
+      }).join('') + '</div>';
+    }).join('');
+  }
+  function ldayHtml(d) {
+    var head = ldHead('5', 'TẢI CÔNG VIỆC TRONG NGÀY', 'Giờ cán bộ kê cho một ngày · nhận diện ngay cán bộ và Ban/Văn phòng đang quá tải');
+    var pick = '<label class="ld-pick no-print"><span>Ngày:</span><input type="date" data-ld="day" value="' + h(d.date) + '" max="' + h(d.today) + '"></label>' +
+      '<button type="button" class="btn sm no-print" data-act="ldayNow">Hôm nay</button><button type="button" class="btn sm no-print" data-act="ldayRe">Làm mới</button>';
+    var crumb = '<div class="ld-crumb"><span class="hm">⌂</span><a href="#/ldtong">Dashboard lãnh đạo</a><i>›</i><b>Tải trong ngày</b><span class="sp"></span>' + pick +
+      '<span class="ky">' + (d.period ? 'Kỳ: <b>' + h(d.period.name) + '</b>' : '<b>Ngày này không thuộc kỳ nào</b>') + '</span></div>';
+    var tot = d.people.reduce(function (s, p) { return s + p.hrs; }, 0), n = d.people.length;
+    var avg = n ? tot / n : 0, over = d.people.filter(function (p) { return ldayBand(p.hrs) === 'b5'; }), idle = d.people.filter(function (p) { return p.hrs <= 0; });
+    var sum = '<div class="ld-quick">' + ldIc('chart') + '<p><b>Ngày ' + h(fdate(d.date)) + ':</b> ' + n + ' cán bộ kê tổng <b>' + ldN(tot, 1) + ' giờ</b>, bình quân <b>' + ldN(avg, 1) + ' giờ/người</b> (định mức ' + (d.day || 8) + ' giờ/ngày). ' +
+      (over.length ? '<b class="warn">Quá tải (trên 10 giờ): ' + over.slice(0, 6).map(function (p) { return h(p.user.fullName) + ' ' + ldN(p.hrs, 1) + ' giờ'; }).join(', ') + (over.length > 6 ? ' và ' + (over.length - 6) + ' người khác' : '') + '.</b> ' : 'Không ai vượt 10 giờ trong ngày. ') +
+      (idle.length ? 'Chưa kê việc nào: <b>' + idle.length + '</b> cán bộ.' : 'Mọi cán bộ đều đã kê việc.') + '</p></div>';
+    if (!d.period) sum = '<div class="ld-quick">' + ldIc('chart') + '<p>Ngày ' + h(fdate(d.date)) + ' không nằm trong kỳ đánh giá nào nên chưa có số liệu. Hãy chọn một ngày khác, hoặc nhờ quản trị tạo kỳ cho tháng này.</p></div>';
+    return '<div class="ld">' + head + crumb +
+      '<div class="ld-grid g0">' + ldPanel('bank', 'TẢI CỦA CÁC BAN, VĂN PHÒNG', ldayUnitsHtml(d)) + '</div>' +
+      '<div class="ld-grid g0">' + ldPanel('people', 'TẢI CỦA TỪNG CÁN BỘ', ldayPeopleHtml(d)) + '</div>' +
+      '<div class="ld-grid g0">' + ldPanel('target', 'NHẬN ĐỊNH NHANH', sum) + '</div></div>';
+  }
+  ACT.ldayNow = function () { LDAY.date = ''; LDAY.key = ''; render(); };
+  ACT.ldayRe = function () { ldayData(true).then(function () { render(); toast('Đã lấy lại số liệu mới nhất.'); }); };
+
   /* ---------- Bảng lỗi sai sót của hồ sơ cán bộ ----------
    * Gom từng lỗi theo đúng mức đã chấm trong Danh mục sản phẩm (KPI_HQT) và nêu đích danh các sản phẩm bị lỗi,
    * ví dụ: "Chất lượng – Sai sót nghiêm trọng (hệ số 0,5): 05 sản phẩm" kèm tên từng sản phẩm.
@@ -2128,6 +2223,7 @@
     var el = ev.target, k = el && el.dataset ? el.dataset.ld : '';
     if (!k) return;
     if (k === 'who') { location.hash = '#/ldhoso/' + encodeURIComponent(el.value); return; }
+    if (k === 'day') { LDAY.date = el.value; LDAY.key = ''; render(); return; }
     LD[k] = el.value; render();
   });
 
@@ -2156,6 +2252,7 @@
       td('Mục đích', '', c ? h(c.purpose) : '<span class="muted">–</span>') +
       td('Tên sản phẩm', 'c-sp', c ? h(c.name) : '<span class="muted">Việc ngoài danh mục, định mức theo 5 mức A–E</span>' + (edit && !t.isNew ? '<div class="no-print">Tự chọn mức: ' + p2Lv(t, ti, 's') + '</div>' : v.s ? '<div class="small">Tự kê: ' + h(v.s.n) + ' · ' + f4(v.s.point) + ' điểm</div>' : '')) +
       td('Mã', 'auto center', '<b>' + h(t.code || '') + '</b>') + td('Thời gian chuẩn', 'auto', h(c ? c.time : '')) +
+      td('Giờ dự kiến', '', edit ? '<input type="number" min="0" max="24" step="any" data-fld="plan" data-t="' + ti + '" value="' + h(t.plan || '') + '" placeholder="kê đầu ngày" aria-label="Giờ dự kiến kê từ đầu ngày">' : (t.plan ? fmt(t.plan) : '<span class="muted">–</span>')) +
       td('Giờ thực tế', '', edit ? '<input type="number" min="0.01" step="any" data-fld="actual" data-t="' + ti + '" value="' + h(t.actual || '') + '" placeholder="số giờ" aria-label="Giờ thực tế">' : (t.actual ? fmt(t.actual) : '<span class="muted">–</span>')) +
       td('Số lượng', '', edit ? '<input type="number" min="0.01" step="any" data-fld="qty" data-t="' + ti + '" value="' + h(t.qty) + '" aria-label="Số lượng sản phẩm">' : fmt(t.qty)) +
       td('Đơn vị tính', 'auto', h(t.unit || (c ? c.unit : ''))) + td('Điểm chuẩn', 'auto num', '<b data-p2g="' + ti + '">' + (v.g ? f4(v.g) : '') + '</b>') +
@@ -2217,9 +2314,9 @@
   function p2Wrap(html) {
     var mgr = E.canMgr, edit = E.d.perms.canEdit, tail = mgr ? '<th class="hq">Nhận xét từng việc</th><th class="no-print hq">Chấm</th>' : edit ? '<th class="no-print"></th>' : '';
     var head = '<thead><tr><th class="c-tt">' + (mgr ? '<label class="pick1"><input type="checkbox" id="selAll" aria-label="Chọn tất cả công việc"><span>TT</span></label>' : 'TT') + '</th><th class="c-name">Nội dung công việc<div class="hint">cán bộ nhập</div></th><th>Ngày thực hiện</th><th>Loại sản phẩm</th><th>Mục đích</th><th>Tên sản phẩm</th>' +
-      '<th class="auto">Mã<div class="hint">tự nhảy</div></th><th class="auto">Thời gian chuẩn</th><th>Giờ thực tế<div class="hint">chỉ nhập số giờ</div></th><th>Số lượng</th><th class="auto">Đơn vị tính</th><th class="auto">Điểm chuẩn</th>' +
+      '<th class="auto">Mã<div class="hint">tự nhảy</div></th><th class="auto">Thời gian chuẩn</th><th>Giờ dự kiến<div class="hint">kê từ đầu ngày</div></th><th>Giờ thực tế<div class="hint">chỉ nhập số giờ</div></th><th>Số lượng</th><th class="auto">Đơn vị tính</th><th class="auto">Điểm chuẩn</th>' +
       '<th class="hq">Hệ số hoàn thành<div class="hint">lãnh đạo chọn</div></th><th class="hq">Hệ số chất lượng</th><th class="hq">Hệ số tiến độ</th><th class="auto">Điểm thực đạt</th>' + tail + '</tr></thead>';
-    var foot = '<tfoot><tr><td class="c-tt"></td><td class="c-name">Tổng cộng: <span id="tCount"></span> công việc</td><td colspan="7"></td><td class="num" id="tQty"></td><td></td><td class="num" id="p2TG"></td><td colspan="3" class="right">Tổng điểm thực đạt</td><td class="num" id="p2TP"></td>' + (mgr ? '<td></td><td class="no-print"></td>' : edit ? '<td class="no-print"></td>' : '') + '</tr></tfoot>';
+    var foot = '<tfoot><tr><td class="c-tt"></td><td class="c-name">Tổng cộng: <span id="tCount"></span> công việc</td><td colspan="8"></td><td class="num" id="tQty"></td><td></td><td class="num" id="p2TG"></td><td colspan="3" class="right">Tổng điểm thực đạt</td><td class="num" id="p2TP"></td>' + (mgr ? '<td></td><td class="no-print"></td>' : edit ? '<td class="no-print"></td>' : '') + '</tr></tfoot>';
     return '<div id="p2Kpi">' + p2KpiBlock() + '</div>' + html.replace('<table class="tbl sheet">', '<table class="tbl sheet pp2mode">').replace(/<thead>[\s\S]*?<\/thead>/, head).replace(/<tfoot>[\s\S]*?<\/tfoot>/, foot);
   }
   /** Cập nhật điểm chuẩn, điểm thực đạt từng dòng và khối a, b, c, KPI khi đang chọn hệ số, đổi số lượng. */
@@ -2315,6 +2412,7 @@
       td('Tên sản phẩm', 'c-sp', (edit ? '<select data-p2c="code" data-r="' + ri + '"' + (r.purpose ? '' : ' disabled') + '><option value="">– chọn –</option>' + opts(prods.map(function (c) { return [c.id, c.name]; }), r.code) + '</select>' : h(r.spName || (cur ? cur.name : ''))) +
         (cur && cur.example ? '<div class="no-print"><a role="button" style="cursor:pointer" class="small" data-act="p2Ex" data-r="' + ri + '">Xem ví dụ sản phẩm</a></div>' : '')) +
       td('Mã', 'auto center', '<b>' + h(r.code || '') + '</b>') + td('Thời gian chuẩn', 'auto', h(cur ? cur.time : r.timeStd || '')) +
+      td('Giờ dự kiến', '', edit ? '<input type="number" min="0" max="24" step="any" data-p2f="plan" data-r="' + ri + '" value="' + h(r.plan === '' || r.plan == null ? '' : r.plan) + '" placeholder="kê đầu ngày">' : (r.plan ? fmt(r.plan) : '<span class="muted">–</span>')) +
       td('Giờ thực tế', '', edit ? '<input type="number" min="0.01" step="any" data-p2f="actual" data-r="' + ri + '" value="' + h(r.actual === '' || r.actual == null ? '' : r.actual) + '" placeholder="số giờ">' : fmt(r.actual)) +
       td('Số lượng', '', edit ? '<input type="number" min="0.01" step="any" data-p2f="qty" data-r="' + ri + '" value="' + h(r.qty === '' || r.qty == null ? '' : r.qty) + '">' : fmt(r.qty)) +
       td('Đơn vị tính', 'auto', h(cur ? cur.unit : r.unit || '')) + td('Điểm chuẩn', 'auto num', '<b data-p2g="' + ri + '">' + (g ? f4(g) : '') + '</b>') +
@@ -2330,9 +2428,9 @@
   function p2TableHtml() {
     var d = P2.d, mgr = d.perms.canScore;
     return '<div class="tbl-wrap p2w"><table class="tbl p2t"><thead><tr><th>' + (mgr ? '<label class="pick1"><input type="checkbox" id="p2SelAll" aria-label="Chọn tất cả các dòng"><span>TT</span></label>' : 'TT') + '</th><th>Nội dung công việc<div class="hint">cán bộ nhập</div></th><th>Ngày thực hiện</th><th>Loại sản phẩm</th><th>Mục đích</th><th>Tên sản phẩm</th>' +
-      '<th class="auto">Mã<div class="hint">tự nhảy</div></th><th class="auto">Thời gian chuẩn</th><th>Giờ thực tế<div class="hint">chỉ nhập số giờ</div></th><th>Số lượng</th><th class="auto">Đơn vị tính</th><th class="auto">Điểm chuẩn</th>' +
+      '<th class="auto">Mã<div class="hint">tự nhảy</div></th><th class="auto">Thời gian chuẩn</th><th>Giờ dự kiến<div class="hint">kê từ đầu ngày</div></th><th>Giờ thực tế<div class="hint">chỉ nhập số giờ</div></th><th>Số lượng</th><th class="auto">Đơn vị tính</th><th class="auto">Điểm chuẩn</th>' +
       '<th class="hq">Hệ số hoàn thành<div class="hint">lãnh đạo chọn</div></th><th class="hq">Hệ số chất lượng</th><th class="hq">Hệ số tiến độ</th><th class="auto">Điểm thực đạt</th>' + (mgr ? '<th class="hq">Nhận xét, lý do</th>' : '') + (d.perms.canEdit ? '<th class="no-print"></th>' : '') + '</tr></thead><tbody>' +
-      (P2.rows.map(p2RowHtml).join('') || '<tr><td colspan="18" class="muted center">Chưa có dòng kê khai nào.</td></tr>') + '</tbody></table></div>';
+      (P2.rows.map(p2RowHtml).join('') || '<tr><td colspan="19" class="muted center">Chưa có dòng kê khai nào.</td></tr>') + '</tbody></table></div>';
   }
   function p2KpiHtml() {
     var sm = P2.d.sum;
@@ -2424,7 +2522,7 @@
       r[el.dataset.p2h] = el.value === '' ? '' : Number(el.value);
       if (el.dataset.p2h === 'Q' && r.Q === 0) r.H = 0;
       p2Redraw();
-    } else if (el.dataset.p2f && (el.dataset.p2f === 'workDate' || el.dataset.p2f === 'actual' || el.dataset.p2f === 'qty')) p2Redraw();
+    } else if (el.dataset.p2f && (el.dataset.p2f === 'workDate' || el.dataset.p2f === 'actual' || el.dataset.p2f === 'plan' || el.dataset.p2f === 'qty')) p2Redraw();
   });
 
   /* ---------- Trợ giúp chấm H, Q, T đúng Báo cáo thí điểm KPI ---------- */
@@ -2667,11 +2765,11 @@
       location.hash = '#/giaoviec/theodoi'; render();
     });
   };
-  ACT.p2Add = function () { P2.rows.push({ id: '', name: '', workDate: '', type: '', purpose: '', code: '', actual: '', qty: 1, std: 0 }); p2Redraw(); var ta = document.querySelectorAll('#p2Box textarea[data-p2f=name]'); if (ta.length) ta[ta.length - 1].focus(); };
+  ACT.p2Add = function () { P2.rows.push({ id: '', name: '', workDate: '', type: '', purpose: '', code: '', actual: '', plan: '', qty: 1, std: 0 }); p2Redraw(); var ta = document.querySelectorAll('#p2Box textarea[data-p2f=name]'); if (ta.length) ta[ta.length - 1].focus(); };
   ACT.p2Del = function (el) { var r = P2.rows[+el.dataset.r]; if (r && (!String(r.name || '').trim() || confirm('Xoá dòng kê khai này?'))) { P2.rows.splice(+el.dataset.r, 1); p2Redraw(); } };
   ACT.p2Save = function (el) {
     run(el, async function () {
-      p2Set(await api('pp2Save', { periodId: S.periodId, rows: P2.rows.filter(function (r) { return r.src !== 'pp1'; }).map(function (r) { return { id: r.id, name: r.name, workDate: r.workDate, type: r.type, purpose: r.purpose, code: r.code, actual: r.actual, qty: r.qty, link: r.link }; }) }));
+      p2Set(await api('pp2Save', { periodId: S.periodId, rows: P2.rows.filter(function (r) { return r.src !== 'pp1'; }).map(function (r) { return { id: r.id, name: r.name, workDate: r.workDate, type: r.type, purpose: r.purpose, code: r.code, actual: r.actual, plan: r.plan, qty: r.qty, link: r.link }; }) }));
       $('#view').innerHTML = p2Html();
       toast('Đã lưu kê khai. ' + P2.d.sum.status);
     });
@@ -2717,12 +2815,12 @@
   }
   ACT.p2Score = function (el) { p2DoScore(P2.rows.filter(function (r, i) { return P2.sel[i]; }), el); };
   ACT.p2ScoreOne = function (el) { p2DoScore([P2.rows[+el.dataset.r]], el); };
-  ACT.p2AddM = function () { P2.rows.push({ id: '', isNew: true, name: '', workDate: '', type: '', purpose: '', code: '', actual: '', qty: 1, std: 0, deadline: '' }); p2Redraw(); var ta = document.querySelectorAll('#p2Box textarea[data-p2f=name]'); if (ta.length) ta[ta.length - 1].focus(); };
+  ACT.p2AddM = function () { P2.rows.push({ id: '', isNew: true, name: '', workDate: '', type: '', purpose: '', code: '', actual: '', plan: '', qty: 1, std: 0, deadline: '' }); p2Redraw(); var ta = document.querySelectorAll('#p2Box textarea[data-p2f=name]'); if (ta.length) ta[ta.length - 1].focus(); };
   ACT.p2Assign = function (el) {
     var items = P2.rows.filter(function (r) { return r.isNew && (String(r.name || '').trim() || r.code); });
     if (!items.length) return toast('Chưa có việc mới. Bấm “＋ Thêm việc giao cho cán bộ”, ghi nội dung hoặc chọn sản phẩm rồi bấm lại.', true);
     run(el, async function () {
-      p2Reload(await api('pp2Assign', { periodId: S.periodId, userId: P2.d.owner.id, items: items.map(function (r) { return { name: r.name, workDate: r.workDate, type: r.type, purpose: r.purpose, code: r.code, actual: r.actual, qty: r.qty, deadline: r.deadline }; }) }), 'Đã giao ' + items.length + ' việc.');
+      p2Reload(await api('pp2Assign', { periodId: S.periodId, userId: P2.d.owner.id, items: items.map(function (r) { return { name: r.name, workDate: r.workDate, type: r.type, purpose: r.purpose, code: r.code, actual: r.actual, plan: r.plan, qty: r.qty, deadline: r.deadline }; }) }), 'Đã giao ' + items.length + ' việc.');
     });
   };
   ACT.p2Drop = function (el) {

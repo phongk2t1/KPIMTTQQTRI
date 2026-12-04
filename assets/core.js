@@ -155,7 +155,7 @@ var KPI_LOG_ACTIONS = {
   score: ['sua', 'Chấm điểm, nhận xét, giao việc'], reopen: ['sua', 'Mở lại phiếu đã chốt'], upload: ['them', 'Tải tệp lên'],
   pp2Get: ['xem', 'Xem phiếu PP2'], pp2List: ['xem', 'Xem danh sách đánh giá PP2'], pp2Save: ['sua', 'Lưu kê khai PP2'], pp2Score: ['sua', 'Chấm H, Q, T (PP2)'], pp2Assign: ['them', 'Giao việc (PP2)'],
   feedback: ['sua', 'Phản hồi không tán thành'], taskAccept: ['sua', 'Xác nhận / phản hồi nhiệm vụ được giao'], taskReassign: ['sua', 'Giao lại / rút nhiệm vụ'], taskExtend: ['sua', 'Gia hạn nhiệm vụ'],
-  leaderBoard: ['xem', 'Xem Dashboard lãnh đạo'], leaderProfile: ['xem', 'Xem hồ sơ cán bộ (Dashboard lãnh đạo)'], tvOpen: ['xem', 'Mở màn hình chiếu tivi'], ldModel: ['xem', 'Xem giải thích công cụ KPI lãnh đạo'], adminTvUsers: ['sua', 'Phân quyền xem tivi'],
+  leaderBoard: ['xem', 'Xem Dashboard lãnh đạo'], leaderProfile: ['xem', 'Xem hồ sơ cán bộ (Dashboard lãnh đạo)'], tvOpen: ['xem', 'Mở màn hình chiếu tivi'], ldModel: ['xem', 'Xem giải thích công cụ KPI lãnh đạo'], adminTvUsers: ['sua', 'Phân quyền xem tivi'], adminFeatureUsers: ['sua', 'Phân quyền xem chức năng'],
   adminLinkSources: ['sua', 'Khai nguồn cập nhật KPI từ link'], adminLinkSync: ['sua', 'Cập nhật KPI từ link'], adminLinkDone: ['sua', 'Ghi kết quả cập nhật KPI từ link'],
   assignBoard: ['xem', 'Xem trang Giao việc'], assignMany: ['them', 'Giao việc cho nhiều người'],
   evidenceSources: ['xem', 'Xem tệp kết quả của cấp dưới'], evidenceBorrow: ['them', 'Lấy tệp kết quả của cấp dưới'], evidenceAdd: ['them', 'Thêm minh chứng'], evidenceRemove: ['xoa', 'Xoá minh chứng'], evidenceGet: ['xem', 'Mở minh chứng'],
@@ -745,6 +745,8 @@ function KPI_createCore(store, env) {
       config: publicConfig(),
       canUpload: !!env.evidence,
       canTv: canTv(me),
+      canLd: canLd(me),   // nhóm DASHBOARD LÃNH ĐẠO
+      canPp1: canPp1(me), // nhóm ĐÁNH GIÁ KPI PP1
       canAssign: on(me.isAdmin) || rank(me) <= KPI_LEVELS.pho.rank || !!(reportsMap()[str(me.id)] || []).length || !!Object.keys(extraIds(me)).length
     };
   };
@@ -1273,6 +1275,7 @@ function KPI_createCore(store, env) {
   }
   function ldPeriods() { return store.all('Periods').slice().sort(function (a, b) { return str(a.startDate).localeCompare(str(b.startDate)); }); }
   A.leaderBoard = function (me, d) {
+    needLd(me);
     var period = needPeriod(d.periodId), sc = ldScope(me), map = sc.map;
     var users = store.all('Users').filter(function (u) { return on(u.active) && (!sc.ok || sc.ok[str(u.id)]); });
     var pre = preTasks(), pc = p2Calculator(period.id, map, pre), evs = {}, byEval = {}, lock = {}, hasEv = {}, cat = catalogMap(), tasks = [];
@@ -1304,6 +1307,7 @@ function KPI_createCore(store, env) {
   };
   /** Hồ sơ một cán bộ: chỉ số kỳ đang chọn, kết quả các kỳ, công việc, các lỗi đếm được từ dữ liệu. */
   A.leaderProfile = function (me, d) {
+    needLd(me);
     var period = needPeriod(d.periodId), sc = ldScope(me), owner = find('Users', d.userId);
     if (!owner) err('Không tìm thấy cán bộ.');
     if (sc.ok && !sc.ok[str(owner.id)]) err('Anh/chị không có quyền xem hồ sơ của cán bộ này.');
@@ -1331,6 +1335,27 @@ function KPI_createCore(store, env) {
     return { today: nowVn().slice(0, 10), period: periodOut(period), owner: pub(owner), managerName: names[str(owner.managerId)] || '',
       status: ev ? str(ev.status) : (on(owner.selfEval) ? 'chua_lap' : 'khong_ke'), mgrComment: ev ? str(ev.mgrComment) : '',
       result: rated && KPI_RATE[str(rated.result)] ? KPI_RATE[str(rated.result)] : '', load: ldLoad(period), trend: trend, tasks: tasks, redo: redo, fbs: fbs };
+  };
+
+  /* ---------- Quyền xem theo nhóm chức năng (Quản trị › Phân quyền chức năng) ----------
+   * Hai nhóm menu chỉ hiện với người được khai quyền; quản trị luôn thấy để còn phân quyền được cho người khác.
+   *   ldUsers  – nhóm DASHBOARD LÃNH ĐẠO: Toàn cơ quan, Khối lượng theo cán bộ, Hồ sơ cán bộ, KPI lãnh đạo (15 công cụ).
+   *   pp1Users – nhóm ĐÁNH GIÁ KPI PP1: Tự đánh giá, Đánh giá cấp dưới và phiếu của cấp dưới.
+   * Dashboard lãnh đạo chặn ngay ở máy chủ (số liệu của cả cơ quan). PP1 chặn ở menu và đường dẫn của trình duyệt,
+   * vì phiếu PP1 và PP2 dùng chung một bộ hành động máy chủ, chặn ở đó sẽ khoá luôn PP2. */
+  function featList(key) { var l = cfg(key, []); return Array.isArray(l) ? l.map(logId) : []; }
+  function canLd(me) { return on(me.isAdmin) || featList('ldUsers').indexOf(logId(me.id)) >= 0; }
+  function canPp1(me) { return on(me.isAdmin) || featList('pp1Users').indexOf(logId(me.id)) >= 0; }
+  function needLd(me) { if (!canLd(me)) err('Tài khoản này chưa được phân quyền xem Dashboard lãnh đạo.'); }
+  /** Không gửi danh sách nào: trả danh sách đang được phân quyền. Có gửi: ghi lại (chỉ nhận CCCD có trong phần mềm). Quản trị luôn xem được, không cần khai. */
+  A.adminFeatureUsers = function (me, d) {
+    var keys = { ld: 'ldUsers', pp1: 'pp1Users' }, ok = {};
+    store.all('Users').forEach(function (u) { ok[logId(u.id)] = 1; });
+    Object.keys(keys).forEach(function (k) {
+      if (!Array.isArray(d[k])) return;
+      setCfg(keys[k], d[k].map(logId).filter(function (id, i, a) { return ok[id] && a.indexOf(id) === i; }));
+    });
+    return { ld: featList('ldUsers'), pp1: featList('pp1Users') };
   };
 
   /* ---------- Màn hình tivi của lãnh đạo (không đăng nhập, chỉ đọc) ----------
@@ -2249,8 +2274,9 @@ function KPI_createCore(store, env) {
   };
 
   /* ---------- KPI lãnh đạo › Giải thích công cụ ----------
-   * Nội dung nằm ở trang tính mo_hinh (máy chủ đọc qua env.modelInfo). Chỉ đọc, ai đăng nhập cũng xem được. Không có thì trả item = null để trang dùng bản gốc kèm theo. */
+   * Nội dung nằm ở trang tính mo_hinh (máy chủ đọc qua env.modelInfo). Chỉ đọc, dành cho người được phân quyền xem Dashboard lãnh đạo. Không có thì trả item = null để trang dùng bản gốc kèm theo. */
   A.ldModel = function (me, d) {
+    needLd(me);
     var r = env.modelInfo ? env.modelInfo(cut(d.id, 40)) : null;
     return { item: r ? { id: str(r.ma), title: str(r.cong_cu), tacGia: str(r.tac_gia), mucDich: str(r.muc_dich), cachLam: str(r.cach_lam), cachDoc: str(r.cach_doc), luuY: str(r.luu_y), taiLieu: str(r.tai_lieu) } : null };
   };

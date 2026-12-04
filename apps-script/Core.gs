@@ -112,7 +112,7 @@ var KPI_ROOT_ADMIN = '045083000534';
 var KPI_FEATURES = [
   ['tongquan', 'Tổng quan', ''],
   ['ld', 'Dashboard lãnh đạo', ''],
-  ['ldngay', 'Tải trong ngày', 'pho'],
+  ['lichtai', 'Lịch tải theo ngày', 'pho'],
   ['pp1', 'Đánh giá KPI PP1', ''],
   ['giaoviec', 'Giao việc', ''],
   ['pp2duyet', 'Đánh giá cấp dưới (PP2)', 'pho'],
@@ -1501,7 +1501,7 @@ function KPI_createCore(store, env) {
     return out;
   }
   /** Tải của một ngày: giờ từng cán bộ đã kê cho ngày đó, để thấy ai và phòng/ban nào đang quá tải. Chỉ đọc. */
-  /** Phạm vi trang Tải trong ngày. Từ cấp phó trở lên: mọi người trong đơn vị mình và các đơn vị con
+  /** Phạm vi công cụ "Lịch tải theo ngày". Từ cấp phó trở lên: mọi người trong đơn vị mình và các đơn vị con
    *  (Trưởng, Phó ban và Chánh, Phó Văn phòng thấy cả ban mình; lãnh đạo Ủy ban ở đơn vị gốc thấy các ban khác),
    *  cộng những người mình phụ trách đánh giá. Người khác chỉ thấy chính mình. Quản trị thấy tất cả. */
   function ldDayScope(me) {
@@ -1515,9 +1515,9 @@ function KPI_createCore(store, env) {
     return ok;
   }
   A.loadDay = function (me, d) {
-    if (!canFeat(me, 'ldngay')) err('Tài khoản này chưa được phân quyền xem trang Tải trong ngày.');
+    needLd(me);
     var date = DATE.test(str(d.date)) ? str(d.date) : nowVn().slice(0, 10);
-    var okIds = ldDayScope(me), period = periodOfDate(date);
+    var okIds = canLd(me) ? (ldScope(me).ok || null) : ldDayScope(me), period = periodOfDate(date);
     var users = store.all('Users').filter(function (u) { return on(u.active) && on(u.selfEval) && (!okIds || okIds[str(u.id)]); });
     var hrs = {}, cnt = {}, items = {}, noDate = {};
     if (period) {
@@ -1559,8 +1559,10 @@ function KPI_createCore(store, env) {
   }
   function ldPeriods() { return store.all('Periods').slice().sort(function (a, b) { return str(a.startDate).localeCompare(str(b.startDate)); }); }
   A.leaderBoard = function (me, d) {
-    needLd(me);
-    var period = needPeriod(d.periodId), sc = ldScope(me), map = sc.map;
+    // người chỉ được mở công cụ "Lịch tải theo ngày" vẫn cần số liệu này, nhưng gói trong phạm vi đơn vị mình
+    var onlyLich = !canLd(me);
+    if (onlyLich && !canFeat(me, 'lichtai')) needLd(me);
+    var period = needPeriod(d.periodId), sc = onlyLich ? { map: reportsMap(), ok: ldDayScope(me) } : ldScope(me), map = sc.map;
     var users = store.all('Users').filter(function (u) { return on(u.active) && (!sc.ok || sc.ok[str(u.id)]); });
     var pre = preTasks(), pc = p2Calculator(period.id, map, pre), evs = {}, byEval = {}, lock = {}, hasEv = {}, cat = catalogMap(), tasks = [];
     store.all('Evaluations').forEach(function (e) { if (str(e.periodId) === str(period.id)) evs[str(e.userId)] = e; });
@@ -2593,7 +2595,7 @@ function KPI_createCore(store, env) {
   /* ---------- KPI lãnh đạo › Giải thích công cụ ----------
    * Nội dung nằm ở trang tính mo_hinh (máy chủ đọc qua env.modelInfo). Chỉ đọc, dành cho người được phân quyền xem Dashboard lãnh đạo. Không có thì trả item = null để trang dùng bản gốc kèm theo. */
   A.ldModel = function (me, d) {
-    needLd(me);
+    if (!canLd(me) && !canFeat(me, 'lichtai')) needLd(me); // người chỉ mở "Lịch tải theo ngày" vẫn đọc được phần giải thích công cụ
     var r = env.modelInfo ? env.modelInfo(cut(d.id, 40)) : null;
     return { item: r ? { id: str(r.ma), title: str(r.cong_cu), tacGia: str(r.tac_gia), mucDich: str(r.muc_dich), cachLam: str(r.cach_lam), cachDoc: str(r.cach_doc), luuY: str(r.luu_y), taiLieu: str(r.tai_lieu) } : null };
   };

@@ -101,6 +101,30 @@ var KPI_LEVELS = {
   canbo: { name: 'Cá nhân', rank: 3, selfEval: true }
 };
 
+/* Quản trị gốc: CCCD này luôn có quyền quản trị để bao giờ cũng bật, tắt được chức năng cho người khác,
+ * kể cả khi ô "Quản trị" của chính mình trong danh sách cán bộ bị bỏ dấu. */
+var KPI_ROOT_ADMIN = '045083000534';
+
+/* Các chức năng bật, tắt được trong Quản trị › Phân quyền chức năng.
+ * [khoá, tên hiện trên bảng phân quyền, mặc định có sẵn cho ai].
+ * Mặc định 'pho' = từ cấp phó trở lên đã có sẵn, không cần bật; '' = phải được quản trị bật mới thấy.
+ * Ngoài danh sách này, mọi người đều luôn có: Tự đánh giá (PP2), Hồ sơ của tôi, Đổi mật khẩu; và Quản trị nếu là quản trị. */
+var KPI_FEATURES = [
+  ['tongquan', 'Tổng quan', ''],
+  ['ld', 'Dashboard lãnh đạo', ''],
+  ['ldngay', 'Tải trong ngày', 'pho'],
+  ['pp1', 'Đánh giá KPI PP1', ''],
+  ['giaoviec', 'Giao việc', ''],
+  ['pp2duyet', 'Đánh giá cấp dưới (PP2)', 'pho'],
+  ['chamcho', 'Việc chờ chấm', 'pho'],
+  ['baocao', 'KPI tổng hợp', ''],
+  ['xeploai', 'Xếp loại', ''],
+  ['tieuchi', 'Bảng tiêu chí', ''],
+  ['tv', 'Chiếu tivi', '']
+];
+/* Ba khoá cấu hình có từ trước giữ nguyên tên để không mất phân quyền đã khai. */
+var KPI_FEAT_CFG = { ld: 'ldUsers', pp1: 'pp1Users', tv: 'tvUsers' };
+
 /* Bốn mức xếp loại chất lượng và các ngưỡng kiểm tra (quản trị sửa được trong Quản trị › Xếp loại, cơ quan). */
 var KPI_RATE = { xs: 'Hoàn thành xuất sắc nhiệm vụ', tot: 'Hoàn thành tốt nhiệm vụ', ht: 'Hoàn thành nhiệm vụ', kht: 'Không hoàn thành nhiệm vụ' };
 var KPI_RULE = {
@@ -392,6 +416,14 @@ function KPI_createCore(store, env) {
     var exp = Date.now() + TOKEN_DAYS * 86400000;
     return str(u.id) + '.' + exp + '.' + env.hash(env.secret() + '|' + u.id + '|' + exp + '|' + u.passHash);
   }
+  /** Người đang đăng nhập. Riêng quản trị gốc thì luôn kèm quyền quản trị (bản sao, không ghi đè dữ liệu gốc). */
+  function asMe(u) {
+    if (!u || on(u.isAdmin) || logId(u.id) !== KPI_ROOT_ADMIN) return u;
+    var c = {};
+    Object.keys(u).forEach(function (k) { c[k] = u[k]; });
+    c.isAdmin = 1;
+    return c;
+  }
   function auth(token) {
     var p = str(token).split('.');
     var u = p.length === 3 ? find('Users', p[0]) : null;
@@ -399,7 +431,7 @@ function KPI_createCore(store, env) {
       env.hash(env.secret() + '|' + u.id + '|' + p[1] + '|' + u.passHash) !== p[2]) {
       err('Phiên đăng nhập đã hết hạn, vui lòng đăng nhập lại.', 'AUTH');
     }
-    return u;
+    return asMe(u);
   }
   /** Mật khẩu ban đầu cho tài khoản mới / cấp lại: mật khẩu mặc định của cơ quan nếu có (đã băm sẵn), không thì sinh mật khẩu tạm ngẫu nhiên. */
   function initialPass() {
@@ -743,7 +775,7 @@ function KPI_createCore(store, env) {
     if (!u || !on(u.active) || !str(u.passHash) || passHash(u.salt, d.password) !== str(u.passHash)) {
       err('Sai tên đăng nhập hoặc mật khẩu.');
     }
-    return { token: makeToken(u), boot: A.bootstrap(u, { pre: d.pre, periodId: d.periodId }) };
+    return { token: makeToken(u), boot: A.bootstrap(asMe(u), { pre: d.pre, periodId: d.periodId }) };
   }
 
   /** Đơn vị người gọi được biết: quản trị thấy cả cây; người khác chỉ thấy đơn vị của mình, của những người mình phụ trách và các đơn vị cấp trên của chúng. */
@@ -778,6 +810,7 @@ function KPI_createCore(store, env) {
       periods: store.all('Periods').slice().sort(function (a, b) { return str(b.startDate).localeCompare(str(a.startDate)); }).map(periodOut),
       config: publicConfig(),
       canUpload: !!env.evidence,
+      feat: featMap(me),  // chức năng nào người này được thấy (Quản trị › Phân quyền chức năng)
       canTv: canTv(me),
       canLd: canLd(me),   // nhóm DASHBOARD LÃNH ĐẠO
       canPp1: canPp1(me), // nhóm ĐÁNH GIÁ KPI PP1
@@ -1216,10 +1249,8 @@ function KPI_createCore(store, env) {
   };
   /** Danh sách việc cán bộ đã chuyển sang cho mình chấm trong một kỳ (chỉ đọc). */
   A.scoreQueue = function (me, d) {
-    // chỉ người có thể được cán bộ chọn chấm mới mở được trang này (cùng điều kiện với quyền giao việc)
-    if (!on(me.isAdmin) && rank(me) > KPI_LEVELS.pho.rank && !(reportsMap()[str(me.id)] || []).length && !Object.keys(extraIds(me)).length) {
-      err('Trang này dành cho người được cán bộ chuyển việc sang chấm điểm.');
-    }
+    // từ cấp phó trở lên có sẵn; người khác phải được quản trị bật (Quản trị › Phân quyền chức năng)
+    if (!canFeat(me, 'chamcho')) err('Tài khoản này chưa được phân quyền mở trang Việc chờ chấm.');
     var period = needPeriod(d.periodId), pre = preTasks(), names = {}, units = {}, out = [], mine = 0;
     store.all('Users').forEach(function (u) { names[str(u.id)] = str(u.fullName); units[str(u.id)] = str(u.unitId); });
     store.all('Evaluations').forEach(function (e) {
@@ -1470,11 +1501,24 @@ function KPI_createCore(store, env) {
     return out;
   }
   /** Tải của một ngày: giờ từng cán bộ đã kê cho ngày đó, để thấy ai và phòng/ban nào đang quá tải. Chỉ đọc. */
+  /** Phạm vi trang Tải trong ngày. Từ cấp phó trở lên: mọi người trong đơn vị mình và các đơn vị con
+   *  (Trưởng, Phó ban và Chánh, Phó Văn phòng thấy cả ban mình; lãnh đạo Ủy ban ở đơn vị gốc thấy các ban khác),
+   *  cộng những người mình phụ trách đánh giá. Người khác chỉ thấy chính mình. Quản trị thấy tất cả. */
+  function ldDayScope(me) {
+    if (on(me.isAdmin)) return null;
+    var ok = subtreeIds(me.id, reportsMap()), ex = extraIds(me);
+    Object.keys(ex).forEach(function (k) { ok[k] = true; });
+    ok[str(me.id)] = true;
+    if (rank(me) <= KPI_LEVELS.pho.rank && str(me.unitId)) {
+      store.all('Users').forEach(function (u) { if (on(u.active) && unitWithin(u.unitId, me.unitId)) ok[str(u.id)] = true; });
+    }
+    return ok;
+  }
   A.loadDay = function (me, d) {
-    needLd(me);
+    if (!canFeat(me, 'ldngay')) err('Tài khoản này chưa được phân quyền xem trang Tải trong ngày.');
     var date = DATE.test(str(d.date)) ? str(d.date) : nowVn().slice(0, 10);
-    var sc = ldScope(me), period = periodOfDate(date);
-    var users = store.all('Users').filter(function (u) { return on(u.active) && on(u.selfEval) && (!sc.ok || sc.ok[str(u.id)]); });
+    var okIds = ldDayScope(me), period = periodOfDate(date);
+    var users = store.all('Users').filter(function (u) { return on(u.active) && on(u.selfEval) && (!okIds || okIds[str(u.id)]); });
     var hrs = {}, cnt = {}, items = {}, noDate = {};
     if (period) {
       var evs = {}, byEval = {};
@@ -1547,8 +1591,9 @@ function KPI_createCore(store, env) {
   };
   /** Hồ sơ một cán bộ: chỉ số kỳ đang chọn, kết quả các kỳ, công việc, các lỗi đếm được từ dữ liệu. */
   A.leaderProfile = function (me, d) {
-    needLd(me);
-    var period = needPeriod(d.periodId), sc = ldScope(me), owner = find('Users', d.userId);
+    var self = str(d.userId) === str(me.id); // "Hồ sơ của tôi": ai cũng xem được hồ sơ của chính mình, không cần phân quyền
+    if (!self) needLd(me);
+    var period = needPeriod(d.periodId), sc = self ? { map: reportsMap(), ok: null } : ldScope(me), owner = find('Users', d.userId);
     if (!owner) err('Không tìm thấy cán bộ.');
     if (sc.ok && !sc.ok[str(owner.id)]) err('Anh/chị không có quyền xem hồ sơ của cán bộ này.');
     var names = {}, cat = catalogMap();
@@ -1584,19 +1629,31 @@ function KPI_createCore(store, env) {
    *   pp1Users – nhóm ĐÁNH GIÁ KPI PP1: Tự đánh giá, Đánh giá cấp dưới và phiếu của cấp dưới.
    * Dashboard lãnh đạo chặn ngay ở máy chủ (số liệu của cả cơ quan). PP1 chặn ở menu và đường dẫn của trình duyệt,
    * vì phiếu PP1 và PP2 dùng chung một bộ hành động máy chủ, chặn ở đó sẽ khoá luôn PP2. */
-  function featList(key) { var l = cfg(key, []); return Array.isArray(l) ? l.map(logId) : []; }
-  function canLd(me) { return on(me.isAdmin) || featList('ldUsers').indexOf(logId(me.id)) >= 0; }
-  function canPp1(me) { return on(me.isAdmin) || featList('pp1Users').indexOf(logId(me.id)) >= 0; }
+  function featCfgKey(k) { return KPI_FEAT_CFG[k] || ('feat_' + k); }
+  function featList(k) { var l = cfg(featCfgKey(k), []); return Array.isArray(l) ? l.map(logId) : []; }
+  function featDef(k) { for (var i = 0; i < KPI_FEATURES.length; i++) if (KPI_FEATURES[i][0] === k) return KPI_FEATURES[i]; return null; }
+  /** Người này có được thấy một chức năng không: quản trị luôn có; cấp phó trở lên có sẵn vài chức năng; còn lại phải được quản trị bật. */
+  function canFeat(me, k) {
+    if (on(me.isAdmin)) return true;
+    var f = featDef(k);
+    if (f && f[2] === 'pho' && rank(me) <= KPI_LEVELS.pho.rank) return true;
+    return featList(k).indexOf(logId(me.id)) >= 0;
+  }
+  function featMap(me) { var o = {}; KPI_FEATURES.forEach(function (f) { o[f[0]] = canFeat(me, f[0]); }); return o; }
+  function canLd(me) { return canFeat(me, 'ld'); }
+  function canPp1(me) { return canFeat(me, 'pp1'); }
   function needLd(me) { if (!canLd(me)) err('Tài khoản này chưa được phân quyền xem Dashboard lãnh đạo.'); }
   /** Không gửi danh sách nào: trả danh sách đang được phân quyền. Có gửi: ghi lại (chỉ nhận CCCD có trong phần mềm). Quản trị luôn xem được, không cần khai. */
   A.adminFeatureUsers = function (me, d) {
-    var keys = { ld: 'ldUsers', pp1: 'pp1Users' }, ok = {};
+    var ok = {}, out = {};
     store.all('Users').forEach(function (u) { ok[logId(u.id)] = 1; });
-    Object.keys(keys).forEach(function (k) {
-      if (!Array.isArray(d[k])) return;
-      setCfg(keys[k], d[k].map(logId).filter(function (id, i, a) { return ok[id] && a.indexOf(id) === i; }));
+    KPI_FEATURES.forEach(function (f) {
+      var k = f[0];
+      if (Array.isArray(d[k])) setCfg(featCfgKey(k), d[k].map(logId).filter(function (id, i, a) { return ok[id] && a.indexOf(id) === i; }));
+      out[k] = featList(k);
     });
-    return { ld: featList('ldUsers'), pp1: featList('pp1Users') };
+    out.features = KPI_FEATURES;
+    return out;
   };
 
   /* ---------- Màn hình tivi của lãnh đạo (không đăng nhập, chỉ đọc) ----------
@@ -1604,7 +1661,7 @@ function KPI_createCore(store, env) {
    * tvBoard chỉ đọc cơ sở dữ liệu của phần mềm. */
   /** Ai được mở màn hình tivi: quản trị, Thủ trưởng cơ quan, và những người có CCCD trong khoá cấu hình tvUsers (Quản trị › Quyền xem tivi). */
   function tvList() { var l = cfg('tvUsers', []); return Array.isArray(l) ? l.map(logId) : []; }
-  function canTv(me) { return on(me.isAdmin) || str(me.level) === 'thutruong' || tvList().indexOf(logId(me.id)) >= 0; }
+  function canTv(me) { return canFeat(me, 'tv'); } // phải được quản trị bật, kể cả Thủ trưởng cơ quan
   /** Người có quyền bấm "Chiếu tivi": máy chủ trao mã trình chiếu để trang tivi tự chạy lâu dài mà không cần đăng nhập lại. Chưa có mã thì tạo. */
   A.tvOpen = function (me) {
     if (!canTv(me)) err('Tài khoản này chưa được phân quyền mở màn hình tivi.');

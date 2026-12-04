@@ -7,7 +7,7 @@
   var E = null;   // phiếu đang mở
   var ADMIN = null; // dữ liệu trang quản trị
   var TVQ = { ids: {}, q: '' }; // Quản trị › Quyền xem tivi
-  var FQ = { ld: {}, pp1: {}, q: '' }; // Quản trị › Phân quyền chức năng (nhóm DASHBOARD LÃNH ĐẠO, nhóm ĐÁNH GIÁ KPI PP1)
+  var FQ = { q: '' }; // Quản trị › Phân quyền chức năng: FQ[khoá chức năng][CCCD] = 1
   var LK = { d: null, run: null, add: null }; // Quản trị › Cập nhật KPI từ link
   var USE = { d: null, from: '', to: '', unit: '', kind: '', q: '' }; // trang Nhật ký sử dụng
 
@@ -58,6 +58,7 @@
   }
   function setBoot(b) {
     S.user = b.user; S.hasReports = b.hasReports; S.units = b.units; S.periods = b.periods; S.config = b.config; S.canUpload = b.canUpload; S.canAssign = !!b.canAssign; S.canTv = !!b.canTv; S.canLd = !!b.canLd; S.canPp1 = !!b.canPp1;
+    S.feat = b.feat || {}; // chức năng được quản trị bật cho người này
     if (!period()) {
       var open = S.periods.filter(function (p) { return p.phase === 'mo'; })[0] || S.periods.filter(function (p) { return p.phase !== 'khoa'; })[0];
       S.periodId = (open || S.periods[0] || { id: '' }).id;
@@ -137,21 +138,28 @@
   }
 
   /* ---------- Khung trang ---------- */
-  var NAV_GROUP = { ldtong: 'DASHBOARD LÃNH ĐẠO', ldcanbo: 'DASHBOARD LÃNH ĐẠO', ldhoso: 'DASHBOARD LÃNH ĐẠO', ldsosanh: 'DASHBOARD LÃNH ĐẠO', ldngay: 'DASHBOARD LÃNH ĐẠO', kpild: 'DASHBOARD LÃNH ĐẠO', chieutivi: 'DASHBOARD LÃNH ĐẠO', tudanhgia: 'ĐÁNH GIÁ KPI PP1', duyet: 'ĐÁNH GIÁ KPI PP1', pp2: 'ĐÁNH GIÁ KPI PP2', pp2duyet: 'ĐÁNH GIÁ KPI PP2', chamcho: 'ĐÁNH GIÁ KPI PP2' };
+  var NAV_GROUP = { ldtong: 'DASHBOARD LÃNH ĐẠO', ldcanbo: 'DASHBOARD LÃNH ĐẠO', ldhoso: 'DASHBOARD LÃNH ĐẠO', ldsosanh: 'DASHBOARD LÃNH ĐẠO', kpild: 'DASHBOARD LÃNH ĐẠO', chieutivi: 'DASHBOARD LÃNH ĐẠO', tudanhgia: 'ĐÁNH GIÁ KPI PP1', duyet: 'ĐÁNH GIÁ KPI PP1', pp2: 'ĐÁNH GIÁ KPI PP2', pp2duyet: 'ĐÁNH GIÁ KPI PP2', chamcho: 'ĐÁNH GIÁ KPI PP2' };
   function navOpen() { try { return JSON.parse(localStorage.getItem('kpi_nav') || '{}') || {}; } catch (e) { return {}; } }
+  /* Menu theo phân quyền (Quản trị › Phân quyền chức năng).
+   *   Ai cũng có: Tự đánh giá (PP2), Hồ sơ của tôi, Đổi mật khẩu; thêm Quản trị nếu là quản trị.
+   *   Từ cấp phó trở lên có sẵn: Đánh giá cấp dưới (PP2), Việc chờ chấm, Tải trong ngày.
+   *   Mọi chức năng còn lại chỉ hiện khi quản trị bật cho từng người. */
   function navItems() {
-    var u = S.user, items = [['tongquan', 'Tổng quan']];
-    if (S.canLd && (S.hasReports || u.isAdmin)) items.push(['ldtong', 'Toàn cơ quan'], ['ldcanbo', 'Khối lượng theo cán bộ'], ['ldhoso', 'Hồ sơ cán bộ'], ['ldsosanh', 'So sánh cán bộ'], ['ldngay', 'Tải trong ngày'], ['kpild', 'KPI lãnh đạo (15 công cụ)']); // nhóm DASHBOARD LÃNH ĐẠO, chỉ người được phân quyền (Quản trị › Phân quyền chức năng); mục cuối hiện trang kpi-lanh-dao.html trong khung
-    if (S.canTv) items.push(['chieutivi', 'Chiếu tivi']); // chỉ quản trị và người được phân quyền; mở trang tivi-kpi.html toàn màn hình
-    if (S.canPp1 && u.selfEval) items.push(['tudanhgia', 'Tự đánh giá']);            // nhóm ĐÁNH GIÁ KPI PP1, chỉ người được phân quyền
-    if (S.canAssign) items.push(['giaoviec', 'Giao việc']);
-    if (S.canPp1 && S.hasReports) items.push(['duyet', 'Đánh giá cấp dưới']);
-    if (u.selfEval) items.push(['pp2', 'Tự đánh giá']);                                   // nhóm ĐÁNH GIÁ KPI PP2
-    if (S.hasReports || u.isAdmin) items.push(['pp2duyet', 'Đánh giá cấp dưới']);
-    if (S.canAssign || S.hasReports || u.isAdmin) items.push(['chamcho', 'Việc chờ chấm']); // việc cán bộ chuyển sang để mình chấm điểm
-    if (S.hasReports || u.isAdmin) items.push(['baocao', 'KPI tổng hợp']);
-    if ((S.config.rule || {}).useRating && (S.hasReports || u.isAdmin || u.isStaff || u.isVoter)) items.push(['xeploai', 'Xếp loại']);
-    items.push(['tieuchi', 'Bảng tiêu chí']);
+    var u = S.user, F = S.feat || {}, items = [];
+    if (F.tongquan) items.push(['tongquan', 'Tổng quan']);
+    if (F.ld && (S.hasReports || u.isAdmin)) items.push(['ldtong', 'Toàn cơ quan'], ['ldcanbo', 'Khối lượng theo cán bộ'], ['ldhoso', 'Hồ sơ cán bộ'], ['ldsosanh', 'So sánh cán bộ'], ['kpild', 'KPI lãnh đạo (15 công cụ)']); // mục cuối hiện trang kpi-lanh-dao.html trong khung
+    if (F.tv) items.push(['chieutivi', 'Chiếu tivi']); // mở trang tivi-kpi.html toàn màn hình
+    if (F.pp1 && u.selfEval) items.push(['tudanhgia', 'Tự đánh giá']);  // nhóm ĐÁNH GIÁ KPI PP1
+    if (F.pp1 && S.hasReports) items.push(['duyet', 'Đánh giá cấp dưới']);
+    if (u.selfEval) items.push(['pp2', 'Tự đánh giá']);                 // nhóm ĐÁNH GIÁ KPI PP2
+    if (F.pp2duyet) items.push(['pp2duyet', 'Đánh giá cấp dưới']);
+    if (F.chamcho) items.push(['chamcho', 'Việc chờ chấm']);            // việc cán bộ chuyển sang để mình chấm điểm
+    items.push(['hoso', 'Hồ sơ của tôi']);                              // hồ sơ của chính mình, xem được theo từng kỳ
+    if (F.ldngay) items.push(['ldngay', 'Tải trong ngày']);
+    if (F.giaoviec && S.canAssign) items.push(['giaoviec', 'Giao việc']);
+    if (F.baocao) items.push(['baocao', 'KPI tổng hợp']);
+    if ((S.config.rule || {}).useRating && F.xeploai) items.push(['xeploai', 'Xếp loại']);
+    if (F.tieuchi) items.push(['tieuchi', 'Bảng tiêu chí']);
     if (u.isAdmin) items.push(['quantri', 'Quản trị']);
     items.push(['matkhau', 'Đổi mật khẩu']);
     return items;
@@ -261,25 +269,28 @@
     if (f) f.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
   }
 
-  var TITLES = { tongquan: 'Tổng quan', tudanhgia: 'Phiếu tự đánh giá', phieu: 'Phiếu đánh giá', duyet: 'Đánh giá cấp dưới', baocao: 'KPI tổng hợp', xeploai: 'Xếp loại chất lượng', pp2: 'Tự đánh giá (PP2)', pp2duyet: 'Đánh giá cấp dưới (PP2)', pp2phieu: 'Phiếu đánh giá (PP2)', ldtong: 'Dashboard lãnh đạo', ldcanbo: 'Dashboard lãnh đạo', ldhoso: 'Dashboard lãnh đạo', ldsosanh: 'Dashboard lãnh đạo', ldngay: 'Tải công việc trong ngày', chamcho: 'Việc cán bộ chuyển đến chờ chấm điểm', kpild: 'KPI lãnh đạo', giaoviec: 'Giao việc và theo dõi tiến độ', quantri: 'Quản trị hệ thống', tieuchi: 'Bảng tiêu chí chấm điểm', matkhau: 'Đổi mật khẩu' };
+  var TITLES = { tongquan: 'Tổng quan', tudanhgia: 'Phiếu tự đánh giá', phieu: 'Phiếu đánh giá', duyet: 'Đánh giá cấp dưới', baocao: 'KPI tổng hợp', xeploai: 'Xếp loại chất lượng', pp2: 'Tự đánh giá (PP2)', pp2duyet: 'Đánh giá cấp dưới (PP2)', pp2phieu: 'Phiếu đánh giá (PP2)', ldtong: 'Dashboard lãnh đạo', ldcanbo: 'Dashboard lãnh đạo', ldhoso: 'Dashboard lãnh đạo', hoso: 'Hồ sơ của tôi', ldsosanh: 'Dashboard lãnh đạo', ldngay: 'Tải công việc trong ngày', chamcho: 'Việc cán bộ chuyển đến chờ chấm điểm', kpild: 'KPI lãnh đạo', giaoviec: 'Giao việc và theo dõi tiến độ', quantri: 'Quản trị hệ thống', tieuchi: 'Bảng tiêu chí chấm điểm', matkhau: 'Đổi mật khẩu' };
   var renderSeq = 0;
   async function render() {
     modal.innerHTML = '';
     if (!S.user) return renderLogin();
     var parts = location.hash.replace(/^#\/?/, '').split('/');
-    var route = parts[0] || 'tongquan', arg = parts[1] ? decodeURIComponent(parts[1]) : '';
-    var allowed = navItems().map(function (n) { return n[0]; }).concat(S.canPp1 && (S.hasReports || S.user.isAdmin || S.canAssign) ? ['phieu'] : []).concat(S.hasReports || S.user.isAdmin || S.canAssign ? ['pp2phieu'] : []);
+    var nav = navItems().map(function (n) { return n[0]; });
+    var home = nav.indexOf('tongquan') >= 0 ? 'tongquan' : nav.indexOf('pp2') >= 0 ? 'pp2' : nav[0] || 'matkhau'; // không được bật Tổng quan thì mở thẳng phiếu tự đánh giá
+    var route = parts[0] || home, arg = parts[1] ? decodeURIComponent(parts[1]) : '';
+    var allowed = nav.concat(S.canPp1 && (S.hasReports || S.user.isAdmin || S.canAssign) ? ['phieu'] : [])
+      .concat((S.feat || {}).pp2duyet || S.hasReports || S.user.isAdmin || S.canAssign ? ['pp2phieu'] : []);
     if (S.user.mustChange) route = 'matkhau';
-    else if (allowed.indexOf(route) < 0) route = 'tongquan';
+    else if (allowed.indexOf(route) < 0) route = home;
     if (route === 'chieutivi') { // lấy mã trình chiếu rồi chuyển sang trang tivi; trang đó tự chạy, tự cập nhật mỗi giờ
       try { var tv = await api('tvOpen', {}); location.replace('tivi-kpi.html' + location.search + '#k=' + encodeURIComponent(tv.key)); } catch (e) { toast(e.message, true); location.hash = '#/ldtong'; }
       return;
     }
     var seq = ++renderSeq;
     S.pp2 = route.indexOf('pp2') === 0; // PP2 dùng chung phiếu, dữ liệu và mọi chức năng với PP1, chỉ khác cách trình bày bảng và cách chấm
-    var view = shell(route, TITLES[route], ['tongquan', 'tudanhgia', 'phieu', 'duyet', 'baocao', 'xeploai', 'giaoviec', 'pp2', 'pp2duyet', 'pp2phieu', 'ldtong', 'ldcanbo', 'ldhoso', 'ldsosanh', 'ldngay', 'chamcho'].indexOf(route) >= 0);
+    var view = shell(route, TITLES[route], ['tongquan', 'tudanhgia', 'phieu', 'duyet', 'baocao', 'xeploai', 'giaoviec', 'pp2', 'pp2duyet', 'pp2phieu', 'ldtong', 'ldcanbo', 'ldhoso', 'hoso', 'ldsosanh', 'ldngay', 'chamcho'].indexOf(route) >= 0);
     try {
-      var needPeriod = ['tongquan', 'tudanhgia', 'phieu', 'duyet', 'baocao', 'xeploai', 'giaoviec', 'pp2', 'pp2duyet', 'pp2phieu', 'ldtong', 'ldcanbo', 'ldhoso', 'ldsosanh', 'chamcho'].indexOf(route) >= 0;
+      var needPeriod = ['tongquan', 'tudanhgia', 'phieu', 'duyet', 'baocao', 'xeploai', 'giaoviec', 'pp2', 'pp2duyet', 'pp2phieu', 'ldtong', 'ldcanbo', 'ldhoso', 'hoso', 'ldsosanh', 'chamcho'].indexOf(route) >= 0;
       if (needPeriod && !S.periodId) {
         view.innerHTML = '<div class="card">Chưa có kỳ đánh giá nào. ' + (S.user.isAdmin ? 'Vào <a href="#/quantri/periods">Quản trị › Kỳ đánh giá</a> để tạo.' : 'Vui lòng liên hệ quản trị viên.') + '</div>';
         return;
@@ -300,6 +311,7 @@
       else if (route === 'ldtong') html = ldOrgHtml(await ldData());
       else if (route === 'ldcanbo') html = ldStaffHtml(await ldData());
       else if (route === 'ldhoso') { var ld3 = await Promise.all([ldData(), ldProfile(arg)]); html = ldProfileHtml(ld3[0], ld3[1]); }
+      else if (route === 'hoso') { var mp = await ldProfile(S.user.id); html = ldProfileHtml({ people: [], period: mp.period }, mp, true); } // hồ sơ của chính mình
       else if (route === 'ldsosanh') { var ld4 = await ldData(); html = ldCompareHtml(ld4, await ldCmpTrends()); }
       else if (route === 'ldngay') html = ldayHtml(await ldayData()); // tải trong ngày: tự chọn ngày, không phụ thuộc kỳ đang chọn
       else if (route === 'chamcho') html = cqHtml(await api('scoreQueue', { periodId: S.periodId }));
@@ -315,7 +327,7 @@
         if (arg === 'catalog') S.cat = (await api('catalog')).items;
         if (arg === 'usage') USE.d = await api('adminUsage', { from: USE.from, to: USE.to });
         if (arg === 'tivi') { TVQ.ids = {}; (await api('adminTvUsers', {})).ids.forEach(function (id) { TVQ.ids[id] = 1; }); }
-        if (arg === 'quyen') { var fq = await api('adminFeatureUsers', {}); FQ.ld = {}; FQ.pp1 = {}; fq.ld.forEach(function (id) { FQ.ld[id] = 1; }); fq.pp1.forEach(function (id) { FQ.pp1[id] = 1; }); }
+        if (arg === 'quyen') { var fq = await api('adminFeatureUsers', {}); FQ_GRP.forEach(function (g) { FQ[g[0]] = {}; (fq[g[0]] || []).forEach(function (id) { FQ[g[0]][id] = 1; }); }); }
         if (arg === 'link') LK.d = await api('adminLinkSources', {});
         html = adminHtml(arg || 'users');
       } else if (route === 'tieuchi') html = modelHtml();
@@ -1828,7 +1840,8 @@
     var head = ldHead('5', 'TẢI CÔNG VIỆC TRONG NGÀY', 'Giờ cán bộ kê cho một ngày · nhận diện ngay cán bộ và Ban/Văn phòng đang quá tải');
     var pick = '<label class="ld-pick no-print"><span>Ngày:</span><input type="date" data-ld="day" value="' + h(d.date) + '" max="' + h(d.today) + '"></label>' +
       '<button type="button" class="btn sm no-print" data-act="ldayNow">Hôm nay</button><button type="button" class="btn sm no-print" data-act="ldayRe">Làm mới</button>';
-    var crumb = '<div class="ld-crumb"><span class="hm">⌂</span><a href="#/ldtong">Dashboard lãnh đạo</a><i>›</i><b>Tải trong ngày</b><span class="sp"></span>' + pick +
+    // người chỉ được xem Tải trong ngày (cấp phó trở lên) thì không có trang Dashboard lãnh đạo để quay về
+    var crumb = '<div class="ld-crumb"><span class="hm">⌂</span>' + ((S.feat || {}).ld ? '<a href="#/ldtong">Dashboard lãnh đạo</a><i>›</i>' : '') + '<b>Tải trong ngày</b><span class="sp"></span>' + pick +
       '<span class="ky">' + (d.period ? 'Kỳ: <b>' + h(d.period.name) + '</b>' : '<b>Ngày này không thuộc kỳ nào</b>') + '</span></div>';
     var tot = d.people.reduce(function (s, p) { return s + p.hrs; }, 0), n = d.people.length;
     var avg = n ? tot / n : 0, over = d.people.filter(function (p) { return ldayBand(p.hrs) === 'b5'; }), idle = d.people.filter(function (p) { return p.hrs <= 0; });
@@ -1929,16 +1942,22 @@
       '<div><h4>Hệ số a, b, c và KPI (%)</h4>' + ldLegend(s1) + ldLines(labels, s1, { unit: '%', label: 'Xu hướng hệ số và KPI' }) + '</div>' +
       '<div><h4>Điểm chuẩn G và điểm thực đạt P</h4>' + ldLegend(s2) + ldLines(labels, s2, { unit: ' điểm', dec: 2, step: 1, min0: true, label: 'Xu hướng điểm G và P' }) + '</div></div>';
   }
-  function ldProfileHtml(d, pf) {
-    var staff = d.people.filter(function (p) { return p.user.selfEval; }).sort(function (a, b) { return a.user.fullName.localeCompare(b.user.fullName, 'vi'); });
-    var pick = '<label class="ld-pick no-print"><span>Cán bộ:</span><select data-ld="who"><option value="">– chọn cán bộ –</option>' + staff.map(function (p) { return '<option value="' + h(p.user.id) + '"' + (pf && p.user.id === pf.owner.id ? ' selected' : '') + '>' + h(p.user.fullName) + ' · ' + h(unitName(p.user.unitId)) + '</option>'; }).join('') + '</select></label>';
-    var head = ldHead('3', 'HỒ SƠ CÁN BỘ – THEO DÕI VÀ ĐÁNH GIÁ', 'Theo dõi kết quả công việc, chất lượng thực hiện và đánh giá toàn diện cán bộ');
-    var crumb = function (name) { return '<div class="ld-crumb"><span class="hm">⌂</span><a href="#/ldtong">Dashboard lãnh đạo</a><i>›</i><a href="#/ldcanbo">Hồ sơ cán bộ</a>' + (name ? '<i>›</i><b>' + h(name) + '</b>' : '') + '<span class="sp"></span>' + pick + '<span class="ky">Kỳ theo dõi: <b>' + h(d.period.name) + '</b></span></div>'; };
+  function ldProfileHtml(d, pf, selfOnly) {
+    // selfOnly = trang "Hồ sơ của tôi" của cán bộ: cùng cách trình bày, nhưng chỉ hồ sơ của chính mình, không có ô chọn cán bộ
+    var staff = (d.people || []).filter(function (p) { return p.user.selfEval; }).sort(function (a, b) { return a.user.fullName.localeCompare(b.user.fullName, 'vi'); });
+    var evHash = selfOnly ? '#/pp2' : '#/pp2phieu/' + encodeURIComponent((pf && pf.owner.id) || '');
+    var pick = selfOnly ? '' : '<label class="ld-pick no-print"><span>Cán bộ:</span><select data-ld="who"><option value="">– chọn cán bộ –</option>' + staff.map(function (p) { return '<option value="' + h(p.user.id) + '"' + (pf && p.user.id === pf.owner.id ? ' selected' : '') + '>' + h(p.user.fullName) + ' · ' + h(unitName(p.user.unitId)) + '</option>'; }).join('') + '</select></label>';
+    var head = selfOnly ? ldHead('', 'HỒ SƠ CỦA TÔI – THEO DÕI VÀ ĐÁNH GIÁ', 'Kết quả công việc, chất lượng thực hiện và đánh giá của chính anh/chị theo từng kỳ')
+      : ldHead('3', 'HỒ SƠ CÁN BỘ – THEO DÕI VÀ ĐÁNH GIÁ', 'Theo dõi kết quả công việc, chất lượng thực hiện và đánh giá toàn diện cán bộ');
+    var crumb = function (name) {
+      if (selfOnly) return '<div class="ld-crumb"><span class="hm">⌂</span><b>Hồ sơ của tôi</b><span class="sp"></span><span class="ky">Kỳ theo dõi: <b>' + h(d.period.name) + '</b></span></div>';
+      return '<div class="ld-crumb"><span class="hm">⌂</span><a href="#/ldtong">Dashboard lãnh đạo</a><i>›</i><a href="#/ldcanbo">Hồ sơ cán bộ</a>' + (name ? '<i>›</i><b>' + h(name) + '</b>' : '') + '<span class="sp"></span>' + pick + '<span class="ky">Kỳ theo dõi: <b>' + h(d.period.name) + '</b></span></div>';
+    };
     if (!pf) return '<div class="ld">' + head + crumb('') + '<div class="card">Chọn một cán bộ ở ô <b>Cán bộ</b> phía trên, hoặc bấm tên cán bộ ở trang <a href="#/ldcanbo">Khối lượng theo cán bộ</a>.</div></div>';
     var o = pf.owner, cur = pf.trend[pf.trend.length - 1] || { p2: {} }, p2 = cur.p2, G = p2.G || 0, has2 = G > 0, a = has2 ? p2.GH / G : null, b = has2 ? p2.GHQ / G : null, c = has2 ? p2.GHT / G : null, kpi = ldKpi(p2), pre = pf.trend.length > 1 ? ldKpi(pf.trend[pf.trend.length - 2].p2) : null;
     var lab = function (v) { return v == null ? 'Chưa chấm' : v >= 1 ? 'Tốt' : v >= 0.9 ? 'Đạt' : 'Cần cố gắng'; }, f2 = function (v) { return v == null ? '–' : Number(v).toLocaleString('vi-VN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); };
     var idx = [['G', 'g', has2 ? f2(G) : '–', 'Điểm chuẩn'], ['P', 'p', has2 ? f2(p2.P) : '–', 'Thực đạt'], ['a', 'a', f2(a), lab(a)], ['b', 'b', f2(b), lab(b)], ['c', 'c', f2(c), lab(c)], ['KPI', 'k', ldPc(kpi), kpi == null ? 'Chưa chấm' : kpi >= 1 ? 'Hoàn thành tốt' : kpi >= 0.9 ? 'Hoàn thành' : 'Cần cố gắng']]
-      .map(function (x) { return '<button type="button" class="ld-idx i-' + x[1] + '" data-act="ldGo" data-go="#/pp2phieu/' + encodeURIComponent(o.id) + '" title="Mở phiếu đánh giá"><i>' + x[0] + '</i><b>' + x[2] + '</b><span>' + x[3] + '</span></button>'; }).join('');
+      .map(function (x) { return '<button type="button" class="ld-idx i-' + x[1] + '" data-act="ldGo" data-go="' + evHash + '" title="Mở phiếu đánh giá"><i>' + x[0] + '</i><b>' + x[2] + '</b><span>' + x[3] + '</span></button>'; }).join('');
     var T = pf.tasks, late = T.filter(function (t) { return t.dl && ((t.dn && t.dn > t.dl) || (!t.dn && !t.lk && t.dl < pf.today)); }).length, noEv = T.filter(function (t) { return !t.ev; }).length, fbs = Math.max(pf.fbs, T.filter(function (t) { return t.fb; }).length);
     var withDl = T.filter(function (t) { return t.dl; }).length, scored = T.filter(function (t) { return t.lk; }), qAvg = scored.filter(function (t) { return t.Q != null; }), qv = qAvg.length ? qAvg.reduce(function (s, t) { return s + Number(t.Q); }, 0) / qAvg.length : null;
     // các loại lỗi người chấm đã chọn khi trả lại việc, cộng dồn theo danh mục của Mô hình vận hành KPI
@@ -1947,14 +1966,14 @@
     var rtRows = (S.config.returnKinds || RETURN_KINDS).filter(function (k) { return rtN[k[0]]; })
       .sort(function (a, b) { return rtN[b[0]] - rtN[a[0]]; }).map(function (k) { return [k[1], rtN[k[0]], 'lần']; });
     var errs = rtRows.concat([['Chậm tiến độ (quá hạn hoàn thành)', late, 'việc'], ['Thiếu minh chứng', noEv, 'việc'], ['Bị yêu cầu sửa, đánh giá lại', pf.redo, 'lần'], ['Phản hồi không tán thành kết quả', fbs, 'lần']]).map(function (x) {
-      return '<button type="button" class="ld-err' + (x[1] ? '' : ' ok') + '" data-act="ldGo" data-go="#/pp2phieu/' + encodeURIComponent(o.id) + '" title="Mở phiếu để xem chi tiết"><span>' + x[0] + '</span><b>' + (x[1] ? x[1] + ' ' + x[2] : 'Không') + '</b></button>';
+      return '<button type="button" class="ld-err' + (x[1] ? '' : ' ok') + '" data-act="ldGo" data-go="' + evHash + '" title="Mở phiếu để xem chi tiết"><span>' + x[0] + '</span><b>' + (x[1] ? x[1] + ' ' + x[2] : 'Không') + '</b></button>';
     }).join('');
     var stOf = function (t) { return t.lk ? ['Đã chấm', 'ld-green', '✓'] : pf.status === 'yeu_cau_sua' ? ['Cần bổ sung', 'ld-red', '!'] : pf.status === 'cho_duyet' || pf.status === 'da_chot' ? ['Chờ duyệt', 'ld-amber', '◷'] : ['Đang soạn', 'ld-gray', '…']; };
     var recent = T.slice().sort(function (x, y) { return (y.date || y.wd || y.dn || y.dl || '').localeCompare(x.date || x.wd || x.dn || x.dl || ''); }).slice(0, 8);
     var tbl = !T.length ? '<div class="muted">Kỳ này cán bộ chưa kê khai công việc nào.</div>' : '<div class="tbl-wrap"><table class="ld-tbl"><thead><tr><th>TT</th><th>Nội dung công việc</th><th>Ngày</th><th>Trạng thái</th></tr></thead><tbody>' + recent.map(function (t, i) {
       var s = stOf(t);
-      return '<tr class="click" data-act="ldGo" data-go="#/pp2phieu/' + encodeURIComponent(o.id) + '" title="Mở phiếu đánh giá"><td class="c">' + (i + 1) + '</td><td>' + h(t.name || t.type) + (t.by ? '<div class="muted small">Giao bởi ' + h(t.by) + '</div>' : '') + '</td><td class="c">' + (fdate(t.wd || t.dn || t.dl || t.date) || '–') + '</td><td class="c"><span class="ld-chip ' + s[1] + '"><em>' + s[2] + '</em> ' + s[0] + '</span></td></tr>';
-    }).join('') + '</tbody></table></div>' + (T.length > recent.length ? '<p class="muted small" style="margin:8px 0 0">Hiện ' + recent.length + '/' + T.length + ' việc gần nhất. </p>' : '') + '<p style="margin:10px 0 0" class="no-print"><a href="#/pp2phieu/' + encodeURIComponent(o.id) + '">Mở phiếu đánh giá của ' + h(o.fullName) + ' ›</a></p>';
+      return '<tr class="click" data-act="ldGo" data-go="' + evHash + '" title="Mở phiếu đánh giá"><td class="c">' + (i + 1) + '</td><td>' + h(t.name || t.type) + (t.by ? '<div class="muted small">Giao bởi ' + h(t.by) + '</div>' : '') + '</td><td class="c">' + (fdate(t.wd || t.dn || t.dl || t.date) || '–') + '</td><td class="c"><span class="ld-chip ' + s[1] + '"><em>' + s[2] + '</em> ' + s[0] + '</span></td></tr>';
+    }).join('') + '</tbody></table></div>' + (T.length > recent.length ? '<p class="muted small" style="margin:8px 0 0">Hiện ' + recent.length + '/' + T.length + ' việc gần nhất. </p>' : '') + '<p style="margin:10px 0 0" class="no-print"><a href="' + evHash + '">Mở phiếu đánh giá của ' + h(o.fullName) + ' ›</a></p>';
     var good = [], need = [];
     if (withDl && !late) good.push('Hoàn thành đúng hạn ' + withDl + '/' + withDl + ' việc có hạn');
     if (qv != null && qv >= 1) good.push('Chất lượng sản phẩm đạt yêu cầu trở lên');
@@ -3714,8 +3733,13 @@
 
   /* ---------- Quản trị › Phân quyền chức năng ----------
    * Hai nhóm menu chỉ hiện với người được đánh dấu: DASHBOARD LÃNH ĐẠO và ĐÁNH GIÁ KPI PP1. Quản trị luôn thấy cả hai. */
-  var FQ_GRP = [['ld', 'Dashboard lãnh đạo'], ['pp1', 'Đánh giá KPI PP1']];
-  function fqAuto(u) { return !!u.isAdmin; }
+  /* [khoá, tên cột, có sẵn cho cấp phó trở lên?]. Giống KPI_FEATURES bên máy chủ; "Chiếu tivi" khai riêng ở thẻ Quyền xem tivi. */
+  var FQ_GRP = [['tongquan', 'Tổng quan', 0], ['ld', 'Dashboard lãnh đạo', 0], ['ldngay', 'Tải trong ngày', 1], ['pp1', 'Đánh giá KPI PP1', 0],
+    ['giaoviec', 'Giao việc', 0], ['pp2duyet', 'Đánh giá cấp dưới (PP2)', 1], ['chamcho', 'Việc chờ chấm', 1],
+    ['baocao', 'KPI tổng hợp', 0], ['xeploai', 'Xếp loại', 0], ['tieuchi', 'Bảng tiêu chí', 0]];
+  function fqAuto(u) { return !!u.isAdmin || u.id === KPI_ROOT_ADMIN; }
+  /** Ô đã có sẵn, không cần bật: quản trị thấy mọi thứ; từ cấp phó trở lên có sẵn mấy chức năng theo quy định. */
+  function fqFixed(u, g) { return fqAuto(u) || (g[2] && KPI_LEVELS[u.level] && KPI_LEVELS[u.level].rank <= KPI_LEVELS.pho.rank); }
   function fqList() {
     var q = FQ.q.trim().toLowerCase(), by = {}, n = 0;
     ADMIN.users.filter(function (u) { return u.active; }).forEach(function (u) {
@@ -3725,14 +3749,16 @@
     if (!n) return '<div class="muted">Không có người nào khớp.</div>';
     var ids = S.units.map(function (un) { return un.id; }).concat(Object.keys(by).filter(function (id) { return !S.units.some(function (un) { return un.id === id; }); })).filter(function (id) { return by[id]; });
     return '<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Họ và tên</th><th>Chức vụ</th>' +
-      FQ_GRP.map(function (g) { return '<th style="text-align:center">' + g[1] + '</th>'; }).join('') + '</tr></thead><tbody>' +
+      FQ_GRP.map(function (g) { return '<th style="text-align:center">' + g[1] + (g[2] ? '<div class="muted small" style="font-weight:400">phó trở lên có sẵn</div>' : '') + '</th>'; }).join('') + '</tr></thead><tbody>' +
       ids.map(function (id) {
         var us = by[id].sort(function (a, b) { return KPI_LEVELS[a.level].rank - KPI_LEVELS[b.level].rank || a.fullName.localeCompare(b.fullName, 'vi'); });
-        return '<tr><th colspan="4" style="text-align:left;background:var(--pri-l)">' + h(unitName(id) || 'Chưa xếp đơn vị') + '</th></tr>' + us.map(function (u) {
+        return '<tr><th colspan="' + (2 + FQ_GRP.length) + '" style="text-align:left;background:var(--pri-l)">' + h(unitName(id) || 'Chưa xếp đơn vị') + '</th></tr>' + us.map(function (u) {
           var auto = fqAuto(u);
-          return '<tr><td>' + h(u.fullName) + '</td><td class="muted">' + h(u.title || LEVEL[u.level]) + (auto ? ' · <i>quản trị, luôn thấy</i>' : '') + '</td>' +
+          return '<tr><td>' + h(u.fullName) + '</td><td class="muted">' + h(u.title || LEVEL[u.level]) +
+            (u.id === KPI_ROOT_ADMIN ? ' · <i>quản trị gốc, luôn thấy</i>' : auto ? ' · <i>quản trị, luôn thấy</i>' : '') + '</td>' +
             FQ_GRP.map(function (g) {
-              return '<td style="text-align:center"><input type="checkbox" class="fq" data-g="' + g[0] + '" value="' + h(u.id) + '"' + (auto || FQ[g[0]][u.id] ? ' checked' : '') + (auto ? ' disabled' : '') + ' aria-label="' + h(g[1] + ' – ' + u.fullName) + '"></td>';
+              var fix = fqFixed(u, g);
+              return '<td style="text-align:center"><input type="checkbox" class="fq" data-g="' + g[0] + '" value="' + h(u.id) + '"' + (fix || (FQ[g[0]] || {})[u.id] ? ' checked' : '') + (fix ? ' disabled' : '') + ' aria-label="' + h(g[1] + ' – ' + u.fullName) + '"></td>';
             }).join('') + '</tr>';
         }).join('');
       }).join('') + '</tbody></table></div>';
@@ -3740,12 +3766,15 @@
   function fqNote() {
     var act = {};
     ADMIN.users.forEach(function (u) { if (u.active) act[u.id] = u; });
-    var auto = Object.keys(act).filter(function (id) { return fqAuto(act[id]); }).length;
-    return FQ_GRP.map(function (g) { return g[1] + ': <b>' + (auto + Object.keys(FQ[g[0]]).filter(function (id) { return act[id] && !fqAuto(act[id]); }).length) + '</b> người'; }).join(' · ');
+    return FQ_GRP.map(function (g) {
+      var n = Object.keys(act).filter(function (id) { return fqFixed(act[id], g) || (FQ[g[0]] || {})[id]; }).length;
+      return g[1] + ': <b>' + n + '</b>';
+    }).join(' · ') + ' người';
   }
   function fqHtml() {
-    return '<div class="card"><h2>Ai được thấy nhóm “Dashboard lãnh đạo” và nhóm “Đánh giá KPI PP1”</h2>' +
-      '<p class="muted small">Hai nhóm menu này chỉ hiện với người được đánh dấu ở đây. <b>Dashboard lãnh đạo</b> gồm Toàn cơ quan, Khối lượng theo cán bộ, Hồ sơ cán bộ và KPI lãnh đạo (15 công cụ) – máy chủ cũng từ chối trả số liệu cho người chưa được phân quyền. <b>Đánh giá KPI PP1</b> gồm Tự đánh giá và Đánh giá cấp dưới theo cách chấm A–E cũ. Quản trị luôn thấy cả hai nên không bỏ dấu được. Mục <b>Chiếu tivi</b> khai riêng ở thẻ Quyền xem tivi.</p>' +
+    return '<div class="card"><h2>Ai được thấy chức năng nào</h2>' +
+      '<p class="muted small">Mặc định mọi cán bộ chỉ thấy <b>Tự đánh giá</b>, <b>Hồ sơ của tôi</b> và <b>Đổi mật khẩu</b>. Từ <b>cấp phó trở lên</b> có sẵn thêm <b>Đánh giá cấp dưới (PP2)</b>, <b>Việc chờ chấm</b> và <b>Tải trong ngày</b> (các ô này để mờ vì đã có sẵn, không cần bật). Mọi chức năng khác chỉ hiện với người được đánh dấu ở đây.</p>' +
+      '<p class="muted small">Quản trị luôn thấy tất cả. Riêng CCCD <b>' + h(KPI_ROOT_ADMIN) + '</b> là quản trị gốc, bao giờ cũng giữ được nút Quản trị để bật, tắt chức năng cho người khác. Mục <b>Chiếu tivi</b> khai riêng ở thẻ Quyền xem tivi.</p>' +
       '<p class="muted small">Lưu ý: người được phân quyền Dashboard lãnh đạo nhưng không phụ trách cán bộ nào thì vẫn chưa mở được, vì các trang này chỉ hiện cán bộ thuộc phạm vi mình phụ trách.</p>' +
       '<div class="actions" style="margin-bottom:6px"><input type="search" id="fqQ" placeholder="Tìm theo tên, chức vụ, đơn vị…" value="' + h(FQ.q) + '" style="flex:1 1 240px;max-width:360px"><button class="btn primary" data-act="fqSave">Lưu phân quyền</button><span class="muted small" id="fqNote">' + fqNote() + '</span></div>' +
       '<div id="fqList">' + fqList() + '</div></div>';
@@ -3754,13 +3783,16 @@
   document.addEventListener('change', function (ev) {
     var el = ev.target;
     if (!el.classList || !el.classList.contains('fq')) return;
+    if (!FQ[el.dataset.g]) FQ[el.dataset.g] = {};
     if (el.checked) FQ[el.dataset.g][el.value] = 1; else delete FQ[el.dataset.g][el.value];
     var n = $('#fqNote'); if (n) n.innerHTML = fqNote() + ' <b style="color:var(--warn,#b45309)">Chưa lưu.</b>';
   });
   ACT.fqSave = function (el) {
     run(el, async function () {
-      var r = await api('adminFeatureUsers', { ld: Object.keys(FQ.ld), pp1: Object.keys(FQ.pp1) });
-      FQ.ld = {}; FQ.pp1 = {}; r.ld.forEach(function (id) { FQ.ld[id] = 1; }); r.pp1.forEach(function (id) { FQ.pp1[id] = 1; });
+      var send = {};
+      FQ_GRP.forEach(function (g) { send[g[0]] = Object.keys(FQ[g[0]] || {}); });
+      var r = await api('adminFeatureUsers', send);
+      FQ_GRP.forEach(function (g) { FQ[g[0]] = {}; (r[g[0]] || []).forEach(function (id) { FQ[g[0]][id] = 1; }); });
       toast('Đã lưu phân quyền chức năng.'); await render();
     });
   };

@@ -137,11 +137,11 @@
   }
 
   /* ---------- Khung trang ---------- */
-  var NAV_GROUP = { ldtong: 'DASHBOARD LÃNH ĐẠO', ldcanbo: 'DASHBOARD LÃNH ĐẠO', ldhoso: 'DASHBOARD LÃNH ĐẠO', kpild: 'DASHBOARD LÃNH ĐẠO', chieutivi: 'DASHBOARD LÃNH ĐẠO', tudanhgia: 'ĐÁNH GIÁ KPI PP1', duyet: 'ĐÁNH GIÁ KPI PP1', pp2: 'ĐÁNH GIÁ KPI PP2', pp2duyet: 'ĐÁNH GIÁ KPI PP2' };
+  var NAV_GROUP = { ldtong: 'DASHBOARD LÃNH ĐẠO', ldcanbo: 'DASHBOARD LÃNH ĐẠO', ldhoso: 'DASHBOARD LÃNH ĐẠO', ldsosanh: 'DASHBOARD LÃNH ĐẠO', kpild: 'DASHBOARD LÃNH ĐẠO', chieutivi: 'DASHBOARD LÃNH ĐẠO', tudanhgia: 'ĐÁNH GIÁ KPI PP1', duyet: 'ĐÁNH GIÁ KPI PP1', pp2: 'ĐÁNH GIÁ KPI PP2', pp2duyet: 'ĐÁNH GIÁ KPI PP2' };
   function navOpen() { try { return JSON.parse(localStorage.getItem('kpi_nav') || '{}') || {}; } catch (e) { return {}; } }
   function navItems() {
     var u = S.user, items = [['tongquan', 'Tổng quan']];
-    if (S.canLd && (S.hasReports || u.isAdmin)) items.push(['ldtong', 'Toàn cơ quan'], ['ldcanbo', 'Khối lượng theo cán bộ'], ['ldhoso', 'Hồ sơ cán bộ'], ['kpild', 'KPI lãnh đạo (15 công cụ)']); // nhóm DASHBOARD LÃNH ĐẠO, chỉ người được phân quyền (Quản trị › Phân quyền chức năng); mục cuối hiện trang kpi-lanh-dao.html trong khung
+    if (S.canLd && (S.hasReports || u.isAdmin)) items.push(['ldtong', 'Toàn cơ quan'], ['ldcanbo', 'Khối lượng theo cán bộ'], ['ldhoso', 'Hồ sơ cán bộ'], ['ldsosanh', 'So sánh cán bộ'], ['kpild', 'KPI lãnh đạo (15 công cụ)']); // nhóm DASHBOARD LÃNH ĐẠO, chỉ người được phân quyền (Quản trị › Phân quyền chức năng); mục cuối hiện trang kpi-lanh-dao.html trong khung
     if (S.canTv) items.push(['chieutivi', 'Chiếu tivi']); // chỉ quản trị và người được phân quyền; mở trang tivi-kpi.html toàn màn hình
     if (S.canPp1 && u.selfEval) items.push(['tudanhgia', 'Tự đánh giá']);            // nhóm ĐÁNH GIÁ KPI PP1, chỉ người được phân quyền
     if (S.canAssign) items.push(['giaoviec', 'Giao việc']);
@@ -260,7 +260,7 @@
     if (f) f.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
   }
 
-  var TITLES = { tongquan: 'Tổng quan', tudanhgia: 'Phiếu tự đánh giá', phieu: 'Phiếu đánh giá', duyet: 'Đánh giá cấp dưới', baocao: 'KPI tổng hợp', xeploai: 'Xếp loại chất lượng', pp2: 'Tự đánh giá (PP2)', pp2duyet: 'Đánh giá cấp dưới (PP2)', pp2phieu: 'Phiếu đánh giá (PP2)', ldtong: 'Dashboard lãnh đạo', ldcanbo: 'Dashboard lãnh đạo', ldhoso: 'Dashboard lãnh đạo', kpild: 'KPI lãnh đạo', giaoviec: 'Giao việc và theo dõi tiến độ', quantri: 'Quản trị hệ thống', tieuchi: 'Bảng tiêu chí chấm điểm', matkhau: 'Đổi mật khẩu' };
+  var TITLES = { tongquan: 'Tổng quan', tudanhgia: 'Phiếu tự đánh giá', phieu: 'Phiếu đánh giá', duyet: 'Đánh giá cấp dưới', baocao: 'KPI tổng hợp', xeploai: 'Xếp loại chất lượng', pp2: 'Tự đánh giá (PP2)', pp2duyet: 'Đánh giá cấp dưới (PP2)', pp2phieu: 'Phiếu đánh giá (PP2)', ldtong: 'Dashboard lãnh đạo', ldcanbo: 'Dashboard lãnh đạo', ldhoso: 'Dashboard lãnh đạo', ldsosanh: 'Dashboard lãnh đạo', kpild: 'KPI lãnh đạo', giaoviec: 'Giao việc và theo dõi tiến độ', quantri: 'Quản trị hệ thống', tieuchi: 'Bảng tiêu chí chấm điểm', matkhau: 'Đổi mật khẩu' };
   var renderSeq = 0;
   async function render() {
     modal.innerHTML = '';
@@ -276,9 +276,9 @@
     }
     var seq = ++renderSeq;
     S.pp2 = route.indexOf('pp2') === 0; // PP2 dùng chung phiếu, dữ liệu và mọi chức năng với PP1, chỉ khác cách trình bày bảng và cách chấm
-    var view = shell(route, TITLES[route], ['tongquan', 'tudanhgia', 'phieu', 'duyet', 'baocao', 'xeploai', 'giaoviec', 'pp2', 'pp2duyet', 'pp2phieu', 'ldtong', 'ldcanbo', 'ldhoso'].indexOf(route) >= 0);
+    var view = shell(route, TITLES[route], ['tongquan', 'tudanhgia', 'phieu', 'duyet', 'baocao', 'xeploai', 'giaoviec', 'pp2', 'pp2duyet', 'pp2phieu', 'ldtong', 'ldcanbo', 'ldhoso', 'ldsosanh'].indexOf(route) >= 0);
     try {
-      var needPeriod = ['tongquan', 'tudanhgia', 'phieu', 'duyet', 'baocao', 'xeploai', 'giaoviec', 'pp2', 'pp2duyet', 'pp2phieu', 'ldtong', 'ldcanbo', 'ldhoso'].indexOf(route) >= 0;
+      var needPeriod = ['tongquan', 'tudanhgia', 'phieu', 'duyet', 'baocao', 'xeploai', 'giaoviec', 'pp2', 'pp2duyet', 'pp2phieu', 'ldtong', 'ldcanbo', 'ldhoso', 'ldsosanh'].indexOf(route) >= 0;
       if (needPeriod && !S.periodId) {
         view.innerHTML = '<div class="card">Chưa có kỳ đánh giá nào. ' + (S.user.isAdmin ? 'Vào <a href="#/quantri/periods">Quản trị › Kỳ đánh giá</a> để tạo.' : 'Vui lòng liên hệ quản trị viên.') + '</div>';
         return;
@@ -299,6 +299,7 @@
       else if (route === 'ldtong') html = ldOrgHtml(await ldData());
       else if (route === 'ldcanbo') html = ldStaffHtml(await ldData());
       else if (route === 'ldhoso') { var ld3 = await Promise.all([ldData(), ldProfile(arg)]); html = ldProfileHtml(ld3[0], ld3[1]); }
+      else if (route === 'ldsosanh') { var ld4 = await ldData(); html = ldCompareHtml(ld4, await ldCmpTrends()); }
       else if (route === 'pp2duyet') html = reviewHtml(await api('overview', { periodId: S.periodId, p2: 1 }));
       else if (route === 'xeploai') { RT = await api('rating', { periodId: S.periodId }); html = ratingHtml(); }
       else if (route === 'tudanhgia' || route === 'phieu') {
@@ -1490,7 +1491,7 @@
   /* ======================= DASHBOARD LÃNH ĐẠO (viết thêm, chỉ đọc dữ liệu) =======================
    * Ba trang: Toàn cơ quan (ldtong), Khối lượng theo cán bộ (ldcanbo), Hồ sơ cán bộ (ldhoso).
    * Số liệu lấy từ phiếu, công việc, kết quả chấm đang có; không ghi gì vào bảng tính. */
-  var LD = { d: null, key: '', unit: '', time: 'ky', st: '', prof: null, profKey: '' };
+  var LD = { d: null, key: '', unit: '', time: 'ky', st: '', prof: null, profKey: '', cmp: [], cmpQ: '' };
   var LD_ST = { qua: ['Quá tải', 'ld-red'], can: ['Cân bằng', 'ld-green'], it: ['Ít việc', 'ld-blue'] };
   var LD_IC = {
     chart: '<svg viewBox="0 0 24 24"><path d="M4 20V10h3v10H4zm6 0V4h3v16h-3zm6 0v-7h3v7h-3z"/></svg>',
@@ -1776,6 +1777,223 @@
       ldPanel('doc', 'HỒ SƠ / CÔNG VIỆC GẦN ĐÂY', tbl) + ldPanel('cup', 'ĐIỂM MẠNH & CẦN HỖ TRỢ', '<div class="ld-sw good"><b>★ Điểm mạnh</b>' + li(good, 'Chưa đủ số liệu để ghi nhận') + '</div><div class="ld-sw need"><b>✚ Cần hỗ trợ</b>' + li(need, 'Chưa ghi nhận điểm nào cần hỗ trợ') + '</div>') +
       ldPanel('target', 'NHẬN ĐỊNH NHANH', '<div class="ld-quick">' + ldIc('chart') + '<p>' + quick + '</p></div>') + '</div></div>';
   }
+  /* ---------- Trang 4: So sánh cán bộ ----------
+   * Chọn từ 2 đến 4 cán bộ, đặt cạnh nhau 6 chỉ số của kỳ đang xem: G, P, a, b, c, KPI
+   * (a = Σ(G×H)/ΣG khối lượng, b = Σ(G×H×Q)/ΣG chất lượng, c = Σ(G×H×T)/ΣG tiến độ, KPI = (a+b+c)/3),
+   * kèm khối lượng giờ chuẩn, biểu đồ cột so sánh và biểu đồ đường KPI qua các kỳ. Chỉ đọc, không ghi gì. */
+  var LD_CMP_MAX = 4;
+  var LD_CMP_COL = ['#2b7de9', '#e5383b', '#16a34a', '#b45309'];
+  var LD_TREND = {};
+  /** Sáu chỉ số của một người từ số liệu gộp của kỳ; chưa có việc nào được chấm thì trả về null để hiện dấu "–". */
+  function ldAbc(p2) {
+    var G = (p2 && p2.G) || 0;
+    if (!(G > 0)) return { G: 0, P: 0, a: null, b: null, c: null, kpi: null };
+    return { G: G, P: p2.P || 0, a: p2.GH / G, b: p2.GHQ / G, c: p2.GHT / G, kpi: (p2.GH + p2.GHQ + p2.GHT) / G / 3 };
+  }
+  async function ldCmpTrends() {
+    var out = {};
+    await Promise.all(LD.cmp.map(async function (id) {
+      var k = S.periodId + '|' + id;
+      if (!LD_TREND[k]) {
+        try { LD_TREND[k] = (await api('leaderProfile', { periodId: S.periodId, userId: id })).trend || []; }
+        catch (e) { LD_TREND[k] = []; }
+      }
+      out[id] = LD_TREND[k];
+    }));
+    return out;
+  }
+  /** Biểu đồ cột nhóm: mỗi nhóm là một chỉ số, trong nhóm mỗi cán bộ một cột theo màu riêng. */
+  function ldCmpBars(groups, series, o) {
+    o = o || {};
+    var n = groups.length, m = series.length, dec = o.dec == null ? 2 : o.dec;
+    var L = 52, R = 18, T = 26, B = 46, H = 280;
+    var W = Math.max(560, L + R + n * Math.max(96, m * 38 + 30)), pw = W - L - R, ph = H - T - B, slot = pw / n;
+    var vals = [];
+    series.forEach(function (s) { s.values.forEach(function (v) { if (v != null) vals.push(v); }); });
+    var top = Math.max(o.min || 0, vals.length ? Math.max.apply(null, vals) * 1.15 : 1) || 1;
+    // Trục có thể bắt đầu từ một mốc khác 0 khi các giá trị sát nhau (hệ số quanh 0,9) để nhìn rõ chênh lệch; có ghi chú bên dưới.
+    var base = 0;
+    if (o.zoom && vals.length) { var mn = Math.min.apply(null, vals); if (mn > 0.4 * top) base = Math.floor((mn - (top - mn) * 0.25) * 20) / 20; }
+    if (!(base > 0)) base = 0;
+    var y = function (v) { return T + ph - (v - base) / (top - base) * ph; }, grid = '';
+    for (var i = 0; i <= 4; i++) {
+      var yy = T + ph - i / 4 * ph;
+      grid += '<line class="gl" x1="' + L + '" x2="' + (W - R) + '" y1="' + yy + '" y2="' + yy + '"/>' +
+        '<text class="ax" x="' + (L - 7) + '" y="' + (yy + 4) + '" text-anchor="end">' + ldN(base + (top - base) * i / 4, dec) + '</text>';
+    }
+    var bw = Math.max(12, Math.min(34, (slot - 26) / m)), bars = '';
+    groups.forEach(function (g, k) {
+      var cx = L + slot * (k + 0.5), x0 = cx - m * bw / 2;
+      series.forEach(function (s, j) {
+        var v = s.values[k], x1 = x0 + j * bw;
+        if (v == null) { bars += '<text class="xl" x="' + (x1 + bw / 2) + '" y="' + (T + ph - 6) + '" text-anchor="middle">–</text>'; return; }
+        bars += '<g><title>' + h(s.name) + ' · ' + h(g.label) + ': ' + ldN(v, dec + 1) + '</title>' +
+          '<rect x="' + x1 + '" y="' + y(v) + '" width="' + Math.max(bw - 4, 5) + '" height="' + Math.max(T + ph - y(v), 0) + '" rx="3" fill="' + s.color + '"/>' +
+          '<text class="vv" x="' + (x1 + (bw - 4) / 2) + '" y="' + (y(v) - 5) + '" text-anchor="middle" fill="' + s.color + '">' + ldN(v, dec) + '</text></g>';
+      });
+      bars += '<text class="xl" x="' + cx + '" y="' + (T + ph + 20) + '" text-anchor="middle">' + h(g.label) + '</text>' +
+        (g.note ? '<text class="xs" x="' + cx + '" y="' + (T + ph + 36) + '" text-anchor="middle">' + h(g.note) + '</text>' : '');
+    });
+    return '<div class="ld-cols ld-cmp"><div class="sc"><svg viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="' + h(o.label || 'So sánh chỉ số') + '">' + grid + bars + '</svg></div>' +
+      (base > 0 ? '<p class="muted small" style="margin:6px 0 0">Trục dọc bắt đầu từ ' + ldN(base, dec) + ' (không từ 0) để thấy rõ chênh lệch giữa các cán bộ; số ghi trên mỗi cột là giá trị thật.</p>' : '') + '</div>';
+  }
+  /** Biểu đồ đường KPI qua các kỳ, mỗi cán bộ một đường. */
+  function ldCmpLines(people, trends) {
+    var names = [], seen = {};
+    people.forEach(function (p) { (trends[p.id] || []).forEach(function (t) { if (!seen[t.name]) { seen[t.name] = 1; names.push(t.name); } }); });
+    if (names.length < 2) return '<div class="muted">Chưa đủ hai kỳ có số liệu để vẽ xu hướng.</div>';
+    var series = people.map(function (p, i) {
+      var by = {};
+      (trends[p.id] || []).forEach(function (t) { var k = ldKpi(t.p2); by[t.name] = k == null ? null : k * 100; });
+      return { name: p.name, color: LD_CMP_COL[i % LD_CMP_COL.length], values: names.map(function (nm) { return nm in by ? by[nm] : null; }) };
+    });
+    var all = [];
+    series.forEach(function (s) { s.values.forEach(function (v) { if (v != null) all.push(v); }); });
+    if (!all.length) return '<div class="muted">Các kỳ trước chưa có việc nào được chấm.</div>';
+    var lo = Math.floor((Math.min.apply(null, all) - 5) / 5) * 5, hi = Math.ceil((Math.max.apply(null, all) + 5) / 5) * 5;
+    if (hi - lo < 10) hi = lo + 10;
+    var n = names.length, L = 46, R = 20, T = 24, B = 40, H = 270, W = Math.max(560, L + R + n * 92), pw = W - L - R, ph = H - T - B;
+    var x = function (i) { return L + (n === 1 ? pw / 2 : i * pw / (n - 1)); }, y = function (v) { return T + (hi - v) / (hi - lo) * ph; };
+    var grid = '';
+    for (var i = 0; i <= 4; i++) { var v = lo + (hi - lo) * i / 4, yy = y(v); grid += '<line class="gl" x1="' + L + '" x2="' + (W - R) + '" y1="' + yy + '" y2="' + yy + '"/><text class="ax" x="' + (L - 7) + '" y="' + (yy + 4) + '" text-anchor="end">' + ldN(v, 0) + '</text>'; }
+    var body = '';
+    names.forEach(function (nm, i) { body += '<text class="xl" x="' + x(i) + '" y="' + (T + ph + 20) + '" text-anchor="middle">' + h(nm.replace(/^Tháng\s*/i, 'T').replace(/\/\d{4}$/, '')) + '</text>'; });
+    series.forEach(function (s) {
+      var d = '', dots = '';
+      s.values.forEach(function (v, i) {
+        if (v == null) return;
+        d += (d ? ' L' : 'M') + x(i) + ' ' + y(v);
+        dots += '<circle cx="' + x(i) + '" cy="' + y(v) + '" r="4" fill="#fff" stroke="' + s.color + '" stroke-width="2.6"><title>' + h(s.name) + ' · ' + h(names[i]) + ': ' + ldN(v, 1) + '%</title></circle>';
+      });
+      body += (d ? '<path d="' + d + '" fill="none" stroke="' + s.color + '" stroke-width="2.6" stroke-linejoin="round"/>' : '') + dots;
+    });
+    return '<div class="ld-cols ld-cmp"><div class="sc"><svg viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="KPI qua các kỳ">' + grid + body + '</svg></div></div>';
+  }
+  function ldCmpLegend(people) {
+    return '<div class="ld-cmp-leg">' + people.map(function (p, i) {
+      return '<span><i style="background:' + LD_CMP_COL[i % LD_CMP_COL.length] + '"></i>' + h(p.name) + '</span>';
+    }).join('') + '</div>';
+  }
+  function ldCmpListHtml(d) {
+    var q = (LD.cmpQ || '').trim().toLowerCase(), by = {}, order = [], n = 0;
+    d.people.filter(function (p) { return p.user.selfEval; }).forEach(function (p) {
+      if (q && (p.user.fullName + ' ' + (p.user.title || '') + ' ' + unitName(p.user.unitId)).toLowerCase().indexOf(q) < 0) return;
+      var id = ldDept(p.user.unitId);
+      if (!by[id]) { by[id] = []; order.push(id); }
+      by[id].push(p); n++;
+    });
+    return !n ? '<div class="muted">Không có cán bộ nào khớp.</div>' : order.map(function (id) {
+      return '<h4>' + h(unitName(id) || 'Chưa xếp đơn vị') + '</h4><div class="ld-cmp-grid">' + by[id].sort(function (a, b) { return a.user.fullName.localeCompare(b.user.fullName, 'vi'); }).map(function (p) {
+        var on = LD.cmp.indexOf(p.user.id) >= 0, i = LD.cmp.indexOf(p.user.id);
+        return '<label class="ld-cmp-one' + (on ? ' on' : '') + '"' + (on ? ' style="--k:' + LD_CMP_COL[i % LD_CMP_COL.length] + '"' : '') + '>' +
+          '<input type="checkbox" class="ldcmp" value="' + h(p.user.id) + '"' + (on ? ' checked' : '') + '>' +
+          '<span><b>' + h(p.user.fullName) + '</b><br><span class="muted">' + h(p.user.title || LEVEL[p.user.level]) + '</span></span></label>';
+      }).join('') + '</div>';
+    }).join('');
+  }
+  function ldCmpPickHtml(d) {
+    return ldPanel('people', 'CHỌN CÁN BỘ ĐỂ SO SÁNH', '<p class="muted small" style="margin:0 0 8px">Đánh dấu từ 2 đến ' + LD_CMP_MAX + ' cán bộ. Đang chọn: <b>' + LD.cmp.length + '</b>.' +
+      (LD.cmp.length ? ' <button type="button" class="btn sm" data-act="ldCmpClear">Bỏ chọn tất cả</button>' : '') + '</p>' +
+      '<input type="search" id="ldCmpQ" placeholder="Tìm theo tên, chức vụ, đơn vị…" value="' + h(LD.cmpQ || '') + '" style="max-width:340px;margin-bottom:6px">' +
+      '<div id="ldCmpList">' + ldCmpListHtml(d) + '</div>');
+  }
+  function ldCompareHtml(d, trends) {
+    var head = ldHead('4', 'SO SÁNH CÁN BỘ', 'Đặt cạnh nhau các chỉ số G, P, a, b, c và KPI của cùng một kỳ · ' + h(d.period.name));
+    var crumb = '<div class="ld-crumb"><span class="hm">⌂</span><a href="#/ldtong">Dashboard lãnh đạo</a><i>›</i><b>So sánh cán bộ</b><span class="sp"></span><span class="ky">Kỳ so sánh: <b>' + h(d.period.name) + '</b></span></div>';
+    var M = ldModel(d), load = {};
+    M.rows.forEach(function (r) { load[r.p.user.id] = r; });
+    var people = LD.cmp.map(function (id) {
+      var p = d.people.filter(function (x) { return x.user.id === id; })[0];
+      if (!p) return null;
+      var o = ldAbc(p.p2), r = load[id] || { n: 0, sh: 0, quota: M.quota, st: 'it' };
+      return { id: id, name: p.user.fullName, short: ldShort(p.user.fullName), unit: unitName(p.user.unitId), title: p.user.title || LEVEL[p.user.level], o: o, r: r, status: p.status };
+    }).filter(Boolean);
+    if (people.length < 2) {
+      return '<div class="ld">' + head + crumb + ldCmpPickHtml(d) +
+        '<div class="card" style="margin-top:16px">Hãy chọn ít nhất <b>hai</b> cán bộ ở khung trên để xem bảng và biểu đồ so sánh.</div></div>';
+    }
+    var cols = [
+      { k: 'n', label: 'Số việc', get: function (p) { return p.r.n; }, dec: 0, cao: true },
+      { k: 'sh', label: 'Giờ chuẩn', get: function (p) { return p.r.sh; }, dec: 1, cao: true },
+      { k: 'G', label: 'G – điểm chuẩn', get: function (p) { return p.o.G || null; }, dec: 2, cao: true },
+      { k: 'P', label: 'P – thực đạt', get: function (p) { return p.o.G > 0 ? p.o.P : null; }, dec: 2, cao: true },
+      { k: 'a', label: 'a – khối lượng', get: function (p) { return p.o.a; }, dec: 3, cao: true },
+      { k: 'b', label: 'b – chất lượng', get: function (p) { return p.o.b; }, dec: 3, cao: true },
+      { k: 'c', label: 'c – tiến độ', get: function (p) { return p.o.c; }, dec: 3, cao: true },
+      { k: 'kpi', label: 'KPI', get: function (p) { return p.o.kpi; }, dec: 3, cao: true, pc: true }
+    ];
+    var best = {};
+    cols.forEach(function (c) {
+      var vs = people.map(c.get).filter(function (v) { return v != null; });
+      best[c.k] = vs.length ? Math.max.apply(null, vs) : null;
+    });
+    var tbl = '<div class="tbl-wrap"><table class="ld-tbl"><thead><tr><th>Chỉ số</th>' +
+      people.map(function (p, i) { return '<th style="color:' + LD_CMP_COL[i % LD_CMP_COL.length] + '">' + h(p.name) + '<div class="muted small" style="font-weight:600">' + h(p.unit) + '</div></th>'; }).join('') +
+      '</tr></thead><tbody>' + cols.map(function (c) {
+        return '<tr><td><b>' + h(c.label) + '</b></td>' + people.map(function (p) {
+          var v = c.get(p), top = v != null && best[c.k] != null && Math.abs(v - best[c.k]) < 1e-9 && people.length > 1;
+          return '<td class="c' + (top ? ' win' : '') + '">' + (v == null ? '–' : c.pc ? ldPc(v) : ldN(v, c.dec)) + '</td>';
+        }).join('') + '</tr>';
+      }).join('') + '</tbody></table></div>' +
+      '<p class="muted small" style="margin:8px 0 0">Ô tô đậm là người cao nhất ở chỉ số đó. Chỉ số a, b, c và KPI chỉ tính khi phiếu không còn dòng kê thiếu hoặc chưa chấm.</p>';
+    var abc = [
+      { label: 'a', note: 'khối lượng' }, { label: 'b', note: 'chất lượng' }, { label: 'c', note: 'tiến độ' }, { label: 'KPI', note: '(a+b+c)/3' }
+    ];
+    var sAbc = people.map(function (p, i) {
+      return { name: p.name, color: LD_CMP_COL[i % LD_CMP_COL.length], values: [p.o.a, p.o.b, p.o.c, p.o.kpi] };
+    });
+    var sDiem = people.map(function (p, i) {
+      return { name: p.name, color: LD_CMP_COL[i % LD_CMP_COL.length], values: [p.o.G || null, p.o.G > 0 ? p.o.P : null, p.r.sh || null] };
+    });
+    var diem = [{ label: 'G', note: 'điểm chuẩn' }, { label: 'P', note: 'thực đạt' }, { label: 'Giờ chuẩn', note: 'khối lượng' }];
+    var leg = ldCmpLegend(people);
+    // Nhận định nhanh: ai dẫn đầu từng hệ số, chênh lệch KPI giữa người cao nhất và thấp nhất
+    var win = function (k) {
+      var top = null;
+      people.forEach(function (p) { var v = p.o[k]; if (v != null && (!top || v > top.v)) top = { p: p, v: v }; });
+      return top;
+    };
+    var wk = win('kpi'), lowK = null;
+    people.forEach(function (p) { if (p.o.kpi != null && (!lowK || p.o.kpi < lowK.v)) lowK = { p: p, v: p.o.kpi }; });
+    var lines = [];
+    [['a', 'khối lượng'], ['b', 'chất lượng'], ['c', 'tiến độ']].forEach(function (x) {
+      var t = win(x[0]);
+      if (t) lines.push('Hệ số <b>' + x[0] + '</b> (' + x[1] + ') cao nhất: <b>' + h(t.p.name) + '</b> ' + ldN(t.v, 3) + '.');
+    });
+    if (wk && lowK && wk.p !== lowK.p) lines.push('KPI cách nhau <b>' + ldN((wk.v - lowK.v) * 100, 1) + ' điểm %</b> giữa ' + h(wk.p.name) + ' (' + ldPc(wk.v) + ') và ' + h(lowK.p.name) + ' (' + ldPc(lowK.v) + ').');
+    var hi = people.slice().sort(function (a, b) { return b.r.sh - a.r.sh; })[0], lo = people.slice().sort(function (a, b) { return a.r.sh - b.r.sh; })[0];
+    if (hi && lo && hi !== lo) lines.push('Khối lượng: <b>' + h(hi.name) + '</b> ' + ldN(hi.r.sh, 1) + ' giờ chuẩn (' + ldPct(hi.r.pct || 0) + ' định mức), <b>' + h(lo.name) + '</b> ' + ldN(lo.r.sh, 1) + ' giờ (' + ldPct(lo.r.pct || 0) + ').');
+    var chuaDu = people.filter(function (p) { return p.o.kpi == null; });
+    if (chuaDu.length) lines.push('<i>Chưa tính được KPI cho ' + ldNames(chuaDu.map(function (p) { return '<b>' + h(p.name) + '</b>'; })) + ' vì phiếu còn dòng kê thiếu hoặc chưa chấm.</i>');
+    var box = function (html2) { return '<div style="margin-top:16px">' + html2 + '</div>'; };
+    return '<div class="ld">' + head + crumb + ldCmpPickHtml(d) +
+      box(ldPanel('list', 'BẢNG CHỈ SỐ ĐỐI CHIẾU', tbl)) +
+      box(ldPanel('chart', 'HỆ SỐ a, b, c VÀ KPI', leg + ldCmpBars(abc, sAbc, { dec: 2, min: 1, zoom: true, label: 'So sánh hệ số' }))) +
+      box(ldPanel('cup', 'ĐIỂM VÀ KHỐI LƯỢNG', leg + ldCmpBars(diem, sDiem, { dec: 1, label: 'So sánh điểm và giờ' }))) +
+      box(ldPanel('target', 'KPI QUA CÁC KỲ (%)', leg + ldCmpLines(people, trends))) +
+      box(ldPanel('bulb', 'NHẬN ĐỊNH NHANH', '<ul class="ld-cmp-note">' + lines.map(function (x) { return '<li>' + x + '</li>'; }).join('') + '</ul>')) + '</div>';
+  }
+  ACT.ldCmpClear = function () { LD.cmp = []; render(); };
+  document.addEventListener('input', function (ev) {
+    if (ev.target.id !== 'ldCmpQ') return;
+    LD.cmpQ = ev.target.value;
+    var el = $('#ldCmpList');
+    if (el && LD.d) el.innerHTML = ldCmpListHtml(LD.d);
+  });
+  document.addEventListener('change', function (ev) {
+    var el = ev.target;
+    if (!el.classList || !el.classList.contains('ldcmp')) return;
+    var id = el.value, i = LD.cmp.indexOf(id);
+    // Lấy theo đúng trạng thái ô đánh dấu, không lật qua lật lại, để bấm nhanh nhiều ô không bị lệch.
+    if (!el.checked) { if (i < 0) return; LD.cmp.splice(i, 1); }
+    else if (i >= 0) return;
+    else if (LD.cmp.length >= LD_CMP_MAX) { el.checked = false; toast('Mỗi lần so sánh nhiều nhất ' + LD_CMP_MAX + ' cán bộ. Hãy bỏ bớt một người.', true); return; }
+    else LD.cmp.push(id);
+    // Vẽ lại trang nhưng giữ nguyên chỗ đang xem, để chọn người thứ hai, thứ ba không bị nhảy lên đầu trang.
+    var y = window.scrollY;
+    Promise.resolve(render()).then(function () { window.scrollTo(0, y); });
+  });
+
   async function ldProfile(id) {
     if (!id) return null;
     var key = S.periodId + '|' + id;

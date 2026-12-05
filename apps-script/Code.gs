@@ -28,9 +28,9 @@ function getSpreadsheet_() {
  *    (lúc đó máy chủ không biết; muốn thấy ngay thì chạy tay hàm xoaBoNhoDem()).
  *  - Chỉ đệm bảng mà mọi ô đều là chuỗi (các trang tính của phần mềm đều định dạng văn bản '@'),
  *    để dữ liệu lấy từ đệm giống hệt dữ liệu đọc thẳng từ trang tính. */
-var KPI_CACHE_SEC = 600;        // 10 phút
-var KPI_CACHE_CHUNK = 24000;    // CacheService giới hạn 100 KB mỗi khoá; cắt nhỏ cho chắc
-var KPI_CACHE_MAX_CHUNKS = 150; // bảng quá lớn (hơn ~3,6 triệu ký tự JSON) thì thôi không đệm
+var KPI_CACHE_SEC = 600;       // 10 phút
+var KPI_CACHE_CHUNK = 80000;   // đã nén rồi mã hoá base64 nên toàn ký tự ASCII; CacheService cho tối đa 100 KB mỗi khoá
+var KPI_CACHE_MAX_CHUNKS = 60; // quá cỡ này (khoảng 4,8 MB sau nén) thì thôi không đệm
 
 function kpiDataVer_() {
   var p = PropertiesService.getScriptProperties(), v = p.getProperty('KPI_DATA_VER');
@@ -64,6 +64,22 @@ function doTocDoDocBang() {
   Logger.log('TỔNG: ' + dong + ' dòng, đọc hết ' + tong + ' ms');
 }
 
+/** Chạy tay trong trình soạn thảo: so thời gian đọc thẳng trang tính với thời gian lấy từ bộ nhớ đệm.
+ *  Chỉ đọc, không sửa dữ liệu. Xem kết quả ở "Nhật ký thực thi". */
+function doBoNhoDem() {
+  var ss = getSpreadsheet_();
+  kpiBumpVer_(); // bắt đầu với đệm trống cho sạch
+  var ver = kpiDataVer_(), tong1 = 0, tong2 = 0;
+  Logger.log('Bảng | lần đầu: đọc trang tính + cất đệm (ms) | lần sau: lấy từ đệm (ms) | số dòng');
+  ['Units', 'Users', 'Periods', 'Config', 'Catalog', 'Evaluations', 'Reviews', 'Tasks', 'Library'].forEach(function (t) {
+    var t0 = Date.now(); makeSheetStore_(ss, makeTableCache_(ver)).all(t); var m1 = Date.now() - t0;
+    var t1 = Date.now(), r = makeSheetStore_(ss, makeTableCache_(ver)).all(t); var m2 = Date.now() - t1;
+    tong1 += m1; tong2 += m2;
+    Logger.log(t + ' | ' + m1 + ' | ' + m2 + ' | ' + r.length);
+  });
+  Logger.log('TỔNG: lần đầu ' + tong1 + ' ms, lần sau ' + tong2 + ' ms');
+}
+
 /** Chạy tay khi đã sửa thẳng trên Google Sheet và muốn phần mềm thấy ngay. */
 function xoaBoNhoDem() { Logger.log('Đã xoá bộ nhớ đệm, số phiên bản dữ liệu mới: ' + kpiBumpVer_()); }
 
@@ -76,17 +92,25 @@ function makeTableCache_(ver) {
       if (!(n > 0)) return null;
       var want = [], i;
       for (i = 0; i < n; i++) want.push(key(t, i));
-      var got = c.getAll(want), s = '';
-      for (i = 0; i < n; i++) { var part = got[key(t, i)]; if (part === undefined || part === null) return null; s += part; }
-      try { return JSON.parse(s); } catch (e) { return null; }
+      var got = c.getAll(want), b64 = '';
+      for (i = 0; i < n; i++) { var part = got[key(t, i)]; if (part === undefined || part === null) return null; b64 += part; }
+      try {
+        var gz = Utilities.newBlob(Utilities.base64Decode(b64), 'application/x-gzip', 'd.gz');
+        return JSON.parse(Utilities.ungzip(gz).getDataAsString('UTF-8'));
+      } catch (e) { return null; }
     },
     put: function (t, data) {
-      var s;
-      try { s = JSON.stringify(data); } catch (e) { return; }
-      var n = Math.ceil(s.length / KPI_CACHE_CHUNK);
+      var b64;
+      try {
+        // Bảng PhieuDanhGia có hơn 13 nghìn dòng (~3,5 MB JSON). Nén lại rồi mới cất thì chỉ còn vài trăm KB,
+        // vừa đủ chỗ trong CacheService và lấy ra vẫn nhanh hơn đọc lại trang tính rất nhiều.
+        var gz = Utilities.gzip(Utilities.newBlob(JSON.stringify(data), 'application/json', 'd.json'));
+        b64 = Utilities.base64Encode(gz.getBytes());
+      } catch (e) { return; }
+      var n = Math.ceil(b64.length / KPI_CACHE_CHUNK);
       if (!n || n > KPI_CACHE_MAX_CHUNKS) return;
       var o = {};
-      for (var i = 0; i < n; i++) o[key(t, i)] = s.substr(i * KPI_CACHE_CHUNK, KPI_CACHE_CHUNK);
+      for (var i = 0; i < n; i++) o[key(t, i)] = b64.substr(i * KPI_CACHE_CHUNK, KPI_CACHE_CHUNK);
       o[key(t, 'n')] = String(n);
       try { c.putAll(o, KPI_CACHE_SEC); } catch (e) { /* đệm đầy hoặc quá cỡ thì bỏ qua, chỉ chậm hơn chứ không sai */ }
     }
@@ -95,7 +119,7 @@ function makeTableCache_(ver) {
 
 /** Kho dữ liệu trên Google Sheet: mỗi bảng là một trang tính, dòng 1 là tiêu đề cột tiếng Việt (KPI_LABELS). */
 function makeSheetStore_(ss, tc) {
-  var cache = {}, metas = {}, found = {}, bumped = false, info = { trung: [], truot: [], khongDem: [] };
+  var cache = {}, metas = {}, found = {}, bumped = false, info = { trung: [], truot: [], cat: [], khongDem: [] };
   /** Đánh dấu đã ghi: tăng ngay số phiên bản để không ai đọc trúng đệm cũ. */
   function dirty() { if (!bumped) { bumped = true; kpiBumpVer_(); } }
   /* Chỉ đệm khi mọi ô là kiểu JSON giữ nguyên được (chuỗi, số, đúng/sai).
@@ -124,7 +148,8 @@ function makeSheetStore_(ss, tc) {
       head.forEach(function (h, j) { if (h) o[h] = r[j]; });
       return o;
     });
-    if (tc && cacheSafe(v)) tc.put(t, { head: head, rows: rows }); else if (tc) info.khongDem.push(t);
+    if (tc && cacheSafe(v)) { var tp = Date.now(); tc.put(t, { head: head, rows: rows }); info.cat.push(t + ':' + (Date.now() - tp)); }
+    else if (tc) info.khongDem.push(t);
     return (cache[t] = { sh: sh, head: head, rows: rows });
   }
   function cell(v) {

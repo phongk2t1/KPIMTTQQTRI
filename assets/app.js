@@ -155,7 +155,7 @@
     if (F.pp2duyet) items.push(['pp2duyet', 'Đánh giá cấp dưới']);
     if (F.chamcho) items.push(['chamcho', 'Việc chờ chấm']);            // việc cán bộ chuyển sang để mình chấm điểm
     items.push(['hoso', 'Hồ sơ của tôi']);                              // hồ sơ của chính mình, xem được theo từng kỳ
-    if (F.lichtai) items.push(['lichtai', 'Lịch tải theo ngày']); // công cụ 2 của KPI lãnh đạo (Karasek), mở riêng một công cụ
+    items.push(['lichtai', 'Lịch tải theo ngày']); // công cụ 2 của KPI lãnh đạo (Karasek): cán bộ thấy lịch của chính mình, từ cấp phó trở lên thấy cả đơn vị
     if (F.giaoviec && S.canAssign) items.push(['giaoviec', 'Giao việc']);
     if (F.baocao) items.push(['baocao', 'KPI tổng hợp']);
     if ((S.config.rule || {}).useRating && F.xeploai) items.push(['xeploai', 'Xếp loại']);
@@ -276,7 +276,8 @@
     if (!S.user) return renderLogin();
     var parts = location.hash.replace(/^#\/?/, '').split('/');
     var nav = navItems().map(function (n) { return n[0]; });
-    var home = nav.indexOf('tongquan') >= 0 ? 'tongquan' : nav.indexOf('pp2') >= 0 ? 'pp2' : nav[0] || 'matkhau'; // không được bật Tổng quan thì mở thẳng phiếu tự đánh giá
+    // đăng nhập vào là thấy ngay việc cần làm trong ngày; ai được bật Tổng quan thì vẫn vào Tổng quan như cũ
+    var home = nav.indexOf('tongquan') >= 0 ? 'tongquan' : nav.indexOf('lichtai') >= 0 ? 'lichtai' : nav.indexOf('pp2') >= 0 ? 'pp2' : nav[0] || 'matkhau';
     var route = parts[0] || home, arg = parts[1] ? decodeURIComponent(parts[1]) : '';
     var allowed = nav.concat(S.canPp1 && (S.hasReports || S.user.isAdmin || S.canAssign) ? ['phieu'] : [])
       .concat((S.feat || {}).pp2duyet || S.hasReports || S.user.isAdmin || S.canAssign ? ['pp2phieu'] : []);
@@ -852,7 +853,7 @@
     else if (p.canScore && ev.status !== 'da_chot') banner = '<div class="banner blue">' + (ev.status === 'cho_duyet' ? 'Phiếu chờ anh/chị chấm. ' : 'Cán bộ chưa nộp phiếu, anh/chị vẫn chấm trước hoặc thêm việc được. ') + 'Tích ô đầu dòng các việc muốn chấm, chỉnh mức A–E ở khối “Lãnh đạo trực tiếp quản lý chấm” nếu cần, rồi bấm <b>Chấm điểm</b>. Việc lặp lại được điền sẵn kết quả chấm kỳ trước, việc khác điền theo mức cán bộ tự chọn; mức nào cũng đổi được.</div>';
     else if (ev.status === 'cho_duyet') banner = '<div class="banner blue">Phiếu đã nộp, đang chờ ' + h(d.managerName || 'người phụ trách') + ' đánh giá.</div>';
     else if (ev.status === 'da_chot') banner = '<div class="banner green">Kết quả đã được công nhận: <b>' + fmt(ev.finalTotal) + ' điểm' + (ev.rating ? ' – ' + h(ev.rating) : '') + '</b>' +
-      (p.addOnly ? '. Các việc đã chấm (🔒) không sửa được; anh/chị vẫn có thể thêm việc mới rồi bấm “Nộp bổ sung” cho đến hạn chốt nhập.' : (o.id === S.user.id ? '. Muốn sửa việc đã chấm, đề nghị người phụ trách gửi nhận xét cho sửa lại.' : '')) + '</div>';
+      (o.id === S.user.id ? '. Việc đã chấm (🔒) không sửa được; việc chưa chấm hoặc bị trả lại thì sửa thoải mái rồi bấm Lưu.' : '') + '</div>';
     if (o.id === S.user.id && d.period.phase === 'chot' && !p.canEdit && ev.status !== 'da_chot' && ev.status !== 'cho_duyet') banner += '<div class="banner amber">Kỳ này đã chốt nhập' + (d.period.deadline ? ' (hạn ' + fdate(d.period.deadline) + ')' : '') + ' nên anh/chị không nhập được nữa.</div>';
     if (p.selfScore && p.canEdit) banner += '<div class="banner blue">Đồng chí thuộc cấp trưởng đơn vị nên <b>tự chấm cho mình</b>: mức A–E tự chọn chính là kết quả và được tính vào KPI ngay khi bấm <b>Lưu và chấm điểm</b>. Việc đã chấm muốn đổi thì bấm <b>Sửa</b> ở cuối dòng, chỉnh lại rồi bấm Lưu và chấm điểm.</div>';
     if (E.note) banner += '<div class="banner blue">' + h(E.note) + '</div>';
@@ -867,7 +868,9 @@
       return value ? '<p><b>' + label + ':</b> ' + h(value) + '</p>' : '';
     }
     var btns = '';
-    if (p.canEdit) btns += (p.addOnly ? '' : '<button class="btn" data-act="saveSelf">Lưu nháp</button>') + '<button class="btn primary" data-act="saveSelf" data-submit="1">' + (p.selfScore ? 'Lưu và chấm điểm' : p.addOnly ? 'Nộp bổ sung' : 'Nộp phiếu') + '</button>';
+    // Chỉ còn một nút "Lưu": lưu xong là việc hiện ngay ở Lịch tải theo ngày. Muốn người khác chấm thì bấm "Chuyển để chấm điểm" ở từng việc.
+    // Riêng người tự chấm (Trưởng đơn vị, Thủ trưởng) có thêm nút chốt điểm cho chính mình.
+    if (p.canEdit) btns += '<button class="btn primary" data-act="saveSelf">Lưu</button>' + (p.selfScore ? '<button class="btn" data-act="saveSelf" data-submit="1">Lưu và chấm điểm</button>' : '');
 
 
 
@@ -1387,7 +1390,7 @@
         var d = await api('saveSelf', { periodId: S.periodId, tasks: tasks, comment: $('#selfComment').value, submit: submit });
         S.ov = null; S.st = null;
         setEval(d);
-        toast(!submit ? 'Đã lưu nháp.' : d.perms.selfScore ? 'Đã lưu và chấm điểm.' : 'Đã nộp phiếu.');
+        toast(!submit ? 'Đã lưu. Công việc đã hiện ở Lịch tải theo ngày; muốn người khác chấm thì bấm “Chuyển để chấm điểm” ở từng việc.' : d.perms.selfScore ? 'Đã lưu và chấm điểm.' : 'Đã nộp phiếu.');
       });
     },
     decide: function (el) {
@@ -2852,16 +2855,10 @@
     if (btn) out += '<div class="flow no-print">' + btn + '</div>';
     return out;
   }
-  /** Các việc máy chủ đã lưu. Việc vừa kê trên màn hình chưa có ở đây nên chưa giao nhận, chưa trình chấm được. */
-  function savedTaskIds() {
-    var m = {};
-    (((E.d || {}).ev || {}).tasks || []).forEach(function (t) { m[String(t.id)] = 1; });
-    return m;
-  }
-  /** Lưu nháp phiếu của chính mình trước khi thao tác trên một dòng việc, để việc vừa kê và các sửa đổi chưa lưu không bị mất. */
+  /** Lưu phiếu của chính mình trước khi thao tác trên một dòng việc, để việc vừa kê và các sửa đổi chưa lưu không bị mất. */
   async function flowAutoSave() {
     var p = E.d.perms || {};
-    if (E.d.owner.id !== S.user.id || !p.canEdit || p.addOnly) return false;
+    if (E.d.owner.id !== S.user.id || !p.canEdit) return false;
     var tasks = E.tasks.filter(function (t) { return String(t.name || '').trim() || t.code || KPI_calc(t.s); });
     setEval(await api('saveSelf', { periodId: S.periodId, tasks: tasks, comment: (($('#selfComment') || {}).value || ''), submit: false }));
     return true;
@@ -2869,11 +2866,8 @@
   function flowCall(el, action, extra, msg) {
     var t = E.tasks[+el.dataset.t];
     run(el, async function () {
-      if (!savedTaskIds()[String(t.id)]) { // việc mới kê chưa lưu: máy chủ chưa biết nên sẽ báo "Không tìm thấy công việc"
-        if (!String(t.name || '').trim() && !t.code) throw new Error('Hãy ghi tên công việc rồi mới chuyển để chấm điểm.');
-        if (!(await flowAutoSave())) throw new Error('Công việc này chưa được lưu. Hãy bấm “Lưu nháp” rồi thử lại.');
-        if (!savedTaskIds()[String(t.id)]) throw new Error('Chưa lưu được công việc này. Hãy kiểm tra lại dòng việc rồi bấm “Lưu nháp”.');
-      } else await flowAutoSave(); // việc đã lưu: vẫn lưu nháp để giữ các sửa đổi đang dở trên màn hình
+      // bấm là gửi: tự lưu phiếu trước (việc vừa kê chưa lưu thì máy chủ chưa biết), lưu không được thì vẫn thử gửi
+      try { await flowAutoSave(); } catch (e) { /* lưu không được thì gửi theo bản đã lưu trước đó */ }
       setEval(await api(action, Object.assign({ periodId: S.periodId, userId: E.d.owner.id, taskId: t.id }, extra || {})));
       S.ov = null; toast(msg);
     });
@@ -3025,9 +3019,15 @@
   };
   ACT.taskRe = function (el) { flowCall(el, 'taskReassign', {}, 'Đã giao lại; nhiệm vụ chuyển sang Đã xác nhận.'); };
   ACT.taskDrop = function (el) { if (confirm('Rút công việc này khỏi phiếu của cán bộ?')) flowCall(el, 'taskReassign', { drop: 1 }, 'Đã rút công việc.'); };
+  /** Người chấm mặc định khi cán bộ để trống ô chọn: người phụ trách trực tiếp, không có thì người cấp cao nhất trong danh sách. */
+  function rvDefault() {
+    var list = (E.d.reviewers || []), mg = String((E.d.owner || {}).managerId || '');
+    return (list.filter(function (u) { return u.id === mg; })[0] || list[0] || {}).id || '';
+  }
   ACT.rvGo = function (el) {
-    var v = (($('#rv' + el.dataset.t) || {}).value || '').trim();
-    if (!v) return toast('Chọn người chấm ở ô bên trên rồi bấm Chuyển để chấm điểm.', true);
+    // bấm là gửi: để trống ô chọn thì gửi thẳng cho người phụ trách trực tiếp, không bắt cán bộ chọn lại
+    var v = (($('#rv' + el.dataset.t) || {}).value || '').trim() || rvDefault();
+    if (!v) return toast('Chưa có người phụ trách để chấm việc này. Hãy báo quản trị khai người phụ trách trực tiếp.', true);
     flowCall(el, 'taskSubmit', { reviewerId: v }, 'Đã chuyển việc sang bảng việc của người được chọn.');
   };
   ACT.rvBack = function (el) { flowCall(el, 'taskSubmit', { reviewerId: '' }, 'Đã thu hồi việc đã trình chấm.'); };
@@ -3734,7 +3734,7 @@
   /* ---------- Quản trị › Phân quyền chức năng ----------
    * Hai nhóm menu chỉ hiện với người được đánh dấu: DASHBOARD LÃNH ĐẠO và ĐÁNH GIÁ KPI PP1. Quản trị luôn thấy cả hai. */
   /* [khoá, tên cột, có sẵn cho cấp phó trở lên?]. Giống KPI_FEATURES bên máy chủ; "Chiếu tivi" khai riêng ở thẻ Quyền xem tivi. */
-  var FQ_GRP = [['tongquan', 'Tổng quan', 0], ['ld', 'Dashboard lãnh đạo', 0], ['lichtai', 'Lịch tải theo ngày', 1], ['pp1', 'Đánh giá KPI PP1', 0],
+  var FQ_GRP = [['tongquan', 'Tổng quan', 0], ['ld', 'Dashboard lãnh đạo', 0], ['pp1', 'Đánh giá KPI PP1', 0],
     ['giaoviec', 'Giao việc', 0], ['pp2duyet', 'Đánh giá cấp dưới (PP2)', 1], ['chamcho', 'Việc chờ chấm', 1],
     ['baocao', 'KPI tổng hợp', 0], ['xeploai', 'Xếp loại', 0], ['tieuchi', 'Bảng tiêu chí', 0]];
   function fqAuto(u) { return !!u.isAdmin || u.id === KPI_ROOT_ADMIN; }
@@ -3773,7 +3773,7 @@
   }
   function fqHtml() {
     return '<div class="card"><h2>Ai được thấy chức năng nào</h2>' +
-      '<p class="muted small">Mặc định mọi cán bộ chỉ thấy <b>Tự đánh giá</b>, <b>Hồ sơ của tôi</b> và <b>Đổi mật khẩu</b>. Từ <b>cấp phó trở lên</b> có sẵn thêm <b>Đánh giá cấp dưới (PP2)</b>, <b>Việc chờ chấm</b> và <b>Tải trong ngày</b> (các ô này để mờ vì đã có sẵn, không cần bật). Mọi chức năng khác chỉ hiện với người được đánh dấu ở đây.</p>' +
+      '<p class="muted small">Mặc định mọi cán bộ chỉ thấy <b>Lịch tải theo ngày</b> (của riêng mình), <b>Tự đánh giá</b>, <b>Hồ sơ của tôi</b> và <b>Đổi mật khẩu</b>. Từ <b>cấp phó trở lên</b> có sẵn thêm <b>Đánh giá cấp dưới (PP2)</b> và <b>Việc chờ chấm</b>, đồng thời Lịch tải theo ngày mở rộng ra cả đơn vị mình (các ô để mờ là đã có sẵn, không cần bật). Mọi chức năng khác chỉ hiện với người được đánh dấu ở đây.</p>' +
       '<p class="muted small">Quản trị luôn thấy tất cả. Riêng CCCD <b>' + h(KPI_ROOT_ADMIN) + '</b> là quản trị gốc, bao giờ cũng giữ được nút Quản trị để bật, tắt chức năng cho người khác. Mục <b>Chiếu tivi</b> khai riêng ở thẻ Quyền xem tivi.</p>' +
       '<p class="muted small">Lưu ý: người được phân quyền Dashboard lãnh đạo nhưng không phụ trách cán bộ nào thì vẫn chưa mở được, vì các trang này chỉ hiện cán bộ thuộc phạm vi mình phụ trách.</p>' +
       '<div class="actions" style="margin-bottom:6px"><input type="search" id="fqQ" placeholder="Tìm theo tên, chức vụ, đơn vị…" value="' + h(FQ.q) + '" style="flex:1 1 240px;max-width:360px"><button class="btn primary" data-act="fqSave">Lưu phân quyền</button><span class="muted small" id="fqNote">' + fqNote() + '</span></div>' +

@@ -299,7 +299,9 @@ window.LD8 = (function () {
     root.innerHTML = '<div class="x-loading">Đang tải…</div>';
     if (!localStorage.getItem('kpi_token')) return needLogin('Anh/chị chưa đăng nhập phần mềm KPI trên trình duyệt này. Hãy đăng nhập ở phần mềm KPI, sau đó quay lại trang này.');
     try { S.boot = await API.call('bootstrap', {}); } catch (e) { S.boot = null; return needLogin('Phiên đăng nhập đã hết hạn hoặc không kết nối được máy chủ (' + esc(e.message || e) + ').'); }
-    if (!S.boot.user.isAdmin && !S.boot.hasReports) return needLogin('Trang này dành cho lãnh đạo có cán bộ do mình phụ trách và quản trị hệ thống.');
+    // Trang 15 công cụ vẫn chỉ dành cho lãnh đạo và quản trị; riêng chế độ một công cụ (?chi=) thì ai cũng mở được,
+    // phạm vi số liệu đã do máy chủ cắt sẵn (cán bộ chỉ thấy của mình, từ cấp phó trở lên thấy cả đơn vị).
+    if (!ONLY && !S.boot.user.isAdmin && !S.boot.hasReports) return needLogin('Trang này dành cho lãnh đạo có cán bộ do mình phụ trách và quản trị hệ thống.');
     var saved = ''; try { saved = sessionStorage.getItem('ld8_pid') || ''; } catch (e) { /* bỏ qua */ }
     var ps = S.boot.periods, pick = ps.filter(function (p) { return p.id === saved; })[0] || ps.filter(function (p) { return p.phase === 'mo' && p.type === 'thang' && p.startDate <= new Date().toISOString().slice(0, 10); })[0] || ps.filter(function (p) { return p.phase !== 'khoa'; })[0] || ps[0];
     if (!pick) return needLogin('Phần mềm chưa có kỳ đánh giá nào.');

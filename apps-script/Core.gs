@@ -1143,7 +1143,10 @@ function KPI_createCore(store, env) {
           if (!bossChain(me).some(function (b) { return str(b.id) === apTo; })) err('Người phê duyệt phải là cấp trên của anh/chị trong cây phụ trách.');
           t.note = note;
           t.x = t.x || {};
-          t.x.ap = { to: apTo, by: str(me.id), at: nowIso() };
+          // Trình nhiều cấp (Phó → Chánh Văn phòng → Chủ tịch): giữ cả chuỗi người đã trình để ai cũng được ghi điểm.
+          var old = t.x.ap, chain = (old && Array.isArray(old.chain)) ? old.chain.slice() : (old && old.by ? [str(old.by)] : []);
+          if (chain.indexOf(str(me.id)) < 0) chain.push(str(me.id));
+          t.x.ap = { to: apTo, by: str(me.id), chain: chain, at: nowIso() };
           t.x.rv = apTo; t.x.sb = nowIso(); delete t.x.rt;
           n++; return;
         }
@@ -1243,8 +1246,12 @@ function KPI_createCore(store, env) {
   var APPROVE_TASK = 'pd-';
   function creditApproval(scorer, period, owner, t) {
     var ap = (t.x || {}).ap || {}, head = str(t.name).slice(0, 1500);
+    var chain = (Array.isArray(ap.chain) && ap.chain.length) ? ap.chain : (ap.by ? [str(ap.by)] : []);
     autoRow(str(ap.to), scorer, period, APPROVE_TASK + t.id, 'Phê duyệt: ' + head, t, owner, 1, 1, 1);
-    autoRow(str(ap.by), scorer, period, APPROVE_TASK + t.id, 'Trình phê duyệt: ' + head, t, owner, t.H, t.Q, t.T);
+    chain.forEach(function (id) {
+      if (str(id) === str(ap.to)) return;
+      autoRow(str(id), scorer, period, APPROVE_TASK + t.id, 'Trình phê duyệt: ' + head, t, owner, t.H, t.Q, t.T);
+    });
   }
   /** Thêm (hoặc cập nhật) một dòng việc tự sinh đã chấm sẵn trong phiếu của một cán bộ. */
   function autoRow(userId, scorer, period, id, name, src, owner, H, Q, T) {
@@ -1273,7 +1280,8 @@ function KPI_createCore(store, env) {
       taskCount: tasks.length, selfTotal: sumPoints(tasks, 's'), hours: hoursOf(tasks), updatedAt: nowIso(),
       mgrTotal: any ? sumLocked(tasks) : '', gTotal: any ? gLocked(tasks) : ''
     };
-    if (allLocked(tasks)) { patch.finalTotal = sumLocked(tasks); patch.rating = ratingOf(patch.finalTotal); }
+    // Cố ý KHÔNG đặt finalTotal, rating, status ở đây: việc chốt phiếu là của người phụ trách cán bộ này,
+    // dòng phê duyệt chỉ cộng vào phần điểm đã chấm (mgrTotal) như mọi dòng đã chấm khác.
     store.update('Evaluations', evId, patch);
     log(evId, scorer, 'Ghi nhận việc phê duyệt', name.slice(0, 200));
   }
@@ -1285,12 +1293,12 @@ function KPI_createCore(store, env) {
     if (t.locked) err('Công việc này đã được chấm, không chuyển lại được.');
     var rv = cut(d.reviewerId, 30).trim();
     if (!rv) {
-      delete x.rv; delete x.sb; t.x = x;
+      delete x.rv; delete x.sb; delete x.ap; t.x = x;
       return saveTaskSet(c, me, 'Thu hồi việc đã trình chấm', '“' + t.name.slice(0, 80) + '”');
     }
     var r = find('Users', rv) || err('Không tìm thấy người phụ trách có CCCD ' + rv + '.');
     if (!canAssign(r, me)) err('Không chuyển được cho ' + str(r.fullName) + ': người chấm phải là cấp trên trong cây phụ trách, hoặc Trưởng, Phó đơn vị của anh/chị.');
-    x.rv = str(r.id); x.sb = nowIso(); delete x.rt; t.x = x;
+    x.rv = str(r.id); x.sb = nowIso(); delete x.rt; delete x.ap; t.x = x; // trình lại từ đầu: bỏ dấu vết phê duyệt lần trước
     return saveTaskSet(c, me, 'Chuyển việc để chấm điểm', '“' + t.name.slice(0, 80) + '” → ' + str(r.fullName));
   };
   /** Mã các loại lỗi hợp lệ người chấm đã chọn (bỏ mã lạ, bỏ trùng). */
@@ -1320,7 +1328,7 @@ function KPI_createCore(store, env) {
     var x = t.x || {};
     x.rt = { by: str(me.id), at: nowIso(), k: kinds, note: note };
     x.rts = (Array.isArray(x.rts) ? x.rts : []).concat([{ by: str(me.id), at: x.rt.at, k: kinds }]).slice(-10); // giữ lại để tổng hợp lỗi thường gặp
-    delete x.sb; delete x.rv; t.x = x;
+    delete x.sb; delete x.rv; delete x.ap; t.x = x; // bỏ luôn dấu vết trình phê duyệt: việc đã quay về cán bộ
     writeTasks(ev.id, owner.id, period, tasks);
     var cur = str(ev.status);
     store.update('Evaluations', ev.id, { taskCount: tasks.length, selfTotal: sumPoints(tasks, 's'), hours: hoursOf(tasks),

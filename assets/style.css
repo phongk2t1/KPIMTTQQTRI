@@ -181,6 +181,21 @@ button.bar-row { cursor: pointer; } button.bar-row:hover, .bar-row.on { backgrou
 
 /* Bảng công việc theo mẫu Excel */
 .tbl-wrap.sheet { max-height: 72vh; overflow: auto; border: 1px solid var(--line); border-radius: 12px; }
+
+/* Bảng Phân quyền chức năng: hàng tiêu đề và hai cột Họ và tên, Chức vụ luôn nhìn thấy khi cuộn.
+ * Bảng tự cuộn trong khung của nó (không cuộn theo cả trang) thì mới ghim được cả hai chiều. */
+.tbl-wrap.fqw { max-height: 75vh; overflow: auto; border: 1px solid var(--line); border-radius: 12px; }
+.fqw thead th { position: sticky; top: 0; z-index: 3; }
+.fqw th:nth-child(1):not([colspan]), .fqw td:nth-child(1) { position: sticky; left: 0; width: 170px; min-width: 170px; background: #fff; }
+.fqw th:nth-child(2), .fqw td:nth-child(2) { position: sticky; left: 170px; width: 140px; min-width: 140px; background: #fff; box-shadow: 2px 0 0 var(--line); }
+.fqw tbody td:nth-child(1), .fqw tbody td:nth-child(2) { z-index: 1; white-space: normal; }
+.fqw thead th:nth-child(1), .fqw thead th:nth-child(2) { z-index: 4; background: #f5f8fd; }
+/* Dòng tên đơn vị trải hết chiều ngang nên bản thân ô không ghim được: ghim chữ bên trong ô. */
+.fqw .fqu { position: sticky; left: 10px; display: inline-block; }
+@media (max-width: 820px) { /* màn hình hẹp: chỉ giữ cột Họ và tên, bỏ cố định cột Chức vụ cho đỡ chật */
+  .fqw th:nth-child(1):not([colspan]), .fqw td:nth-child(1) { width: 110px; min-width: 110px; box-shadow: 2px 0 0 var(--line); }
+  .fqw th:nth-child(2), .fqw td:nth-child(2) { position: static; width: auto; min-width: 100px; box-shadow: none; }
+}
 table.sheet { min-width: 1500px; border-collapse: separate; border-spacing: 0; font-size: 14px; }
 .sheet th, .sheet td { border-right: 1px solid var(--line); padding: 6px 8px; }
 .sheet thead th { position: sticky; top: 0; z-index: 2; white-space: normal; text-transform: none; letter-spacing: 0; text-align: center; vertical-align: middle; font-size: 12px; line-height: 1.3; }

@@ -3783,11 +3783,11 @@
     });
     if (!n) return '<div class="muted">Không có người nào khớp.</div>';
     var ids = S.units.map(function (un) { return un.id; }).concat(Object.keys(by).filter(function (id) { return !S.units.some(function (un) { return un.id === id; }); })).filter(function (id) { return by[id]; });
-    return '<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Họ và tên</th><th>Chức vụ</th>' +
+    return '<div class="tbl-wrap fqw"><table class="tbl"><thead><tr><th>Họ và tên</th><th>Chức vụ</th>' +
       FQ_GRP.map(function (g) { return '<th style="text-align:center">' + g[1] + (g[2] ? '<div class="muted small" style="font-weight:400">phó trở lên có sẵn</div>' : '') + '</th>'; }).join('') + '</tr></thead><tbody>' +
       ids.map(function (id) {
         var us = by[id].sort(function (a, b) { return KPI_LEVELS[a.level].rank - KPI_LEVELS[b.level].rank || a.fullName.localeCompare(b.fullName, 'vi'); });
-        return '<tr><th colspan="' + (2 + FQ_GRP.length) + '" style="text-align:left;background:var(--pri-l)">' + h(unitName(id) || 'Chưa xếp đơn vị') + '</th></tr>' + us.map(function (u) {
+        return '<tr><th colspan="' + (2 + FQ_GRP.length) + '" style="text-align:left;background:var(--pri-l)"><span class="fqu">' + h(unitName(id) || 'Chưa xếp đơn vị') + '</span></th></tr>' + us.map(function (u) {
           var auto = fqAuto(u);
           return '<tr><td>' + h(u.fullName) + '</td><td class="muted">' + h(u.title || LEVEL[u.level]) +
             (u.id === KPI_ROOT_ADMIN ? ' · <i>quản trị gốc, luôn thấy</i>' : auto ? ' · <i>quản trị, luôn thấy</i>' : '') + '</td>' +

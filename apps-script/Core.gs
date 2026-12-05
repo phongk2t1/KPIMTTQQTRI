@@ -108,11 +108,11 @@ var KPI_ROOT_ADMIN = '045083000534';
 /* Các chức năng bật, tắt được trong Quản trị › Phân quyền chức năng.
  * [khoá, tên hiện trên bảng phân quyền, mặc định có sẵn cho ai].
  * Mặc định 'pho' = từ cấp phó trở lên đã có sẵn, không cần bật; '' = phải được quản trị bật mới thấy.
- * Ngoài danh sách này, mọi người đều luôn có: Tự đánh giá (PP2), Hồ sơ của tôi, Đổi mật khẩu; và Quản trị nếu là quản trị. */
+ * Ngoài danh sách này, mọi người đều luôn có: Tự đánh giá (PP2), Lịch tải theo ngày, Hồ sơ của tôi, Đổi mật khẩu; và Quản trị nếu là quản trị.
+ * Lịch tải theo ngày ai cũng mở được, chỉ khác phạm vi: cán bộ thấy chính mình, từ cấp phó trở lên thấy cả đơn vị (xem ldDayScope). */
 var KPI_FEATURES = [
   ['tongquan', 'Tổng quan', ''],
   ['ld', 'Dashboard lãnh đạo', ''],
-  ['lichtai', 'Lịch tải theo ngày', 'pho'],
   ['pp1', 'Đánh giá KPI PP1', ''],
   ['giaoviec', 'Giao việc', ''],
   ['pp2duyet', 'Đánh giá cấp dưới (PP2)', 'pho'],
@@ -678,9 +678,11 @@ function KPI_createCore(store, env) {
     var selfScore = canSelf && rank(owner) <= KPI_LEVELS.truong.rank; // trưởng đơn vị, thủ trưởng: tự chấm cho mình, mức tự chọn là kết quả
     return {
       selfScore: selfScore,
-      // cán bộ nhập khi kỳ còn mở nhập; riêng phiếu được người phụ trách cho đánh giá lại thì sửa được cả sau khi chốt nhập
-      canEdit: canSelf && ((input && (selfScore || st === 'chua_lap' || st === 'nhap' || st === 'da_chot')) || (open && st === 'yeu_cau_sua')),
-      addOnly: canSelf && !selfScore && input && st === 'da_chot', // phiếu đã chấm: chỉ được bổ sung việc mới
+      // cán bộ kê và sửa phiếu suốt kỳ còn mở nhập, kể cả việc đã chuyển để chấm mà chưa chấm hoặc bị trả lại;
+      // riêng phiếu được người phụ trách cho đánh giá lại thì sửa được cả sau khi chốt nhập.
+      // Việc đã chấm xong (t.locked) vẫn được giữ nguyên trong saveSelf, cán bộ không sửa, không xoá được.
+      canEdit: canSelf && (input || (open && st === 'yeu_cau_sua')),
+      addOnly: false, // không còn trạng thái "chỉ được bổ sung": việc chưa chấm thì sửa thoải mái
       canReview: open && mine && st === 'cho_duyet',
       // người phụ trách trực tiếp: chấm từng việc, ghi nhận xét, thêm việc cho cấp dưới ở mọi trạng thái phiếu khi kỳ chưa khoá
       canScore: open && (mine || asg) && on(owner.selfEval),
@@ -958,7 +960,6 @@ function KPI_createCore(store, env) {
     var p0 = perms(me, ev, me, period);
     var old = {}, seen = {}, oldList = ev ? loadTasks(ev.id) : [], catMap = catalogMap();
     oldList.forEach(function (t) { old[t.id] = t; });
-    if (p0.addOnly && !d.submit) err('Phiếu đã được người phụ trách chấm. Anh/chị chỉ có thể bổ sung công việc mới rồi bấm "Nộp bổ sung".');
     // việc đã được người phụ trách chấm thì giữ nguyên, cán bộ không sửa, không xoá được
     var locked = p0.selfScore ? [] : oldList.filter(function (t) { return t.locked; }); // người tự chấm sửa được cả việc đã chấm của mình
     var tasks = locked.concat((Array.isArray(d.tasks) ? d.tasks : []).slice(0, 400)
@@ -1559,10 +1560,9 @@ function KPI_createCore(store, env) {
   }
   function ldPeriods() { return store.all('Periods').slice().sort(function (a, b) { return str(a.startDate).localeCompare(str(b.startDate)); }); }
   A.leaderBoard = function (me, d) {
-    // người chỉ được mở công cụ "Lịch tải theo ngày" vẫn cần số liệu này, nhưng gói trong phạm vi đơn vị mình
-    var onlyLich = !canLd(me);
-    if (onlyLich && !canFeat(me, 'lichtai')) needLd(me);
-    var period = needPeriod(d.periodId), sc = onlyLich ? { map: reportsMap(), ok: ldDayScope(me) } : ldScope(me), map = sc.map;
+    // chưa được phân quyền Dashboard lãnh đạo thì vẫn lấy được số liệu cho "Lịch tải theo ngày",
+    // nhưng gói trong phạm vi của mình: cán bộ chỉ thấy chính mình, từ cấp phó trở lên thấy cả đơn vị.
+    var period = needPeriod(d.periodId), sc = canLd(me) ? ldScope(me) : { map: reportsMap(), ok: ldDayScope(me) }, map = sc.map;
     var users = store.all('Users').filter(function (u) { return on(u.active) && (!sc.ok || sc.ok[str(u.id)]); });
     var pre = preTasks(), pc = p2Calculator(period.id, map, pre), evs = {}, byEval = {}, lock = {}, hasEv = {}, cat = catalogMap(), tasks = [];
     store.all('Evaluations').forEach(function (e) { if (str(e.periodId) === str(period.id)) evs[str(e.userId)] = e; });
@@ -2595,7 +2595,7 @@ function KPI_createCore(store, env) {
   /* ---------- KPI lãnh đạo › Giải thích công cụ ----------
    * Nội dung nằm ở trang tính mo_hinh (máy chủ đọc qua env.modelInfo). Chỉ đọc, dành cho người được phân quyền xem Dashboard lãnh đạo. Không có thì trả item = null để trang dùng bản gốc kèm theo. */
   A.ldModel = function (me, d) {
-    if (!canLd(me) && !canFeat(me, 'lichtai')) needLd(me); // người chỉ mở "Lịch tải theo ngày" vẫn đọc được phần giải thích công cụ
+    // phần giải thích công cụ chỉ là nội dung hướng dẫn, ai mở được Lịch tải theo ngày cũng đọc được
     var r = env.modelInfo ? env.modelInfo(cut(d.id, 40)) : null;
     return { item: r ? { id: str(r.ma), title: str(r.cong_cu), tacGia: str(r.tac_gia), mucDich: str(r.muc_dich), cachLam: str(r.cach_lam), cachDoc: str(r.cach_doc), luuY: str(r.luu_y), taiLieu: str(r.tai_lieu) } : null };
   };

@@ -153,8 +153,8 @@ window.LD8 = (function () {
   }
   /* ---------- tác giả phương pháp và trang giải thích từng công cụ ----------
    * Bản gốc nằm trong assets/ld8-mh.js; bản đang dùng nằm ở trang tính mo_hinh, mỗi lần mở trang giải thích đều đọc lại từ máy chủ. */
-  var MH = window.LD8_MODELS || {};
-  function author(k, cls) { var m = MH[k]; return m && m.tacGia ? '<p class="' + cls + '"><b>Tác giả phương pháp:</b> ' + esc(m.tacGia) + '</p>' : ''; }
+  function MHof(k) { return (window.LD8_MODELS || {})[k] || null; }
+  function author(k, cls) { var m = MHof(k); return m && m.tacGia ? '<p class="' + cls + '"><b>Tác giả phương pháp:</b> ' + esc(m.tacGia) + '</p>' : ''; }
   function paras(text) {
     var out = '', list = [];
     var flush = function () { if (list.length) { out += '<ul>' + list.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ul>'; list = []; } };
@@ -181,26 +181,57 @@ window.LD8 = (function () {
       '</div></article><div class="x-foot">Nội dung giải thích lấy từ trang tính mo_hinh của bảng dữ liệu; quản trị sửa chữ ngay trên trang tính đó.</div>';
   }
   async function explain(k, my) {
+    try { await Promise.all([needTool(k), needModels()]); } catch (e) { /* vẫn hiện phần đọc từ máy chủ */ }
+    if (my !== seq) return;
     var pg = PAGES[k];
+    if (!pg) { root.innerHTML = top() + '<div class="x-wrap"><div class="x-note">Không có công cụ này.</div></div>'; return; }
     document.title = 'Giải thích: ' + pg.title + ' – KPI lãnh đạo';
     root.innerHTML = top() + '<div class="x-wrap">' + hero(pg) + progress() + '</div>';
     var m = null, note = '';
     try { var r = await API.call('ldModel', { id: k }); m = r && r.item && (r.item.mucDich || r.item.cachLam) ? r.item : null; if (!m) note = 'Trang tính mo_hinh chưa có nội dung cho công cụ này; đang hiện bản gốc kèm theo phần mềm.'; }
     catch (e) { note = 'Chưa đọc được trang tính mo_hinh (' + esc(e.message || e) + '); đang hiện bản gốc kèm theo phần mềm.'; }
     if (my !== seq) return;
-    m = m || MH[k];
+    m = m || MHof(k);
     root.innerHTML = top() + '<div class="x-wrap">' + (m ? explainHtml(k, m, note) : hero(pg) + '<div class="x-note">Chưa có nội dung giải thích cho công cụ này.</div>') + '</div>';
   }
   ACT.giaithich = function (el) { location.hash = '#/giaithich/' + el.dataset.k; };
   function progress() { return '<div class="x-card"><div class="bd"><p class="x-progt x-muted" style="margin-bottom:8px">Đang tải số liệu…</p><div class="x-prog"><i style="width:4%"></i></div></div></div>'; }
+  /* ---------- Nạp mô-đun theo yêu cầu ----------
+   * Mỗi tệp ld8-a…e giữ 2–4 công cụ. Trang chỉ tải đúng tệp của công cụ đang mở
+   * (ví dụ cán bộ mở "Lịch tải theo ngày" thì chỉ tải ld8-a.js), thay vì tải cả 5 tệp như trước.
+   * Trang chính 15 nút mới cần đủ cả 5 tệp; phần giải thích mới cần ld8-mh.js. */
+  var TOOL_GROUP = { soat: 'a', lich: 'a', baocao: 'a', tudong: 'b', muctieu: 'b', dinhmuc: 'c', canchinh: 'c', nangluc: 'c',
+    tincay: 'd', doitrong: 'd', kiemsoat: 'd', quagio: 'd', camket: 'e', phanhoi: 'e', xeploai: 'e' };
+  var GROUP_VER = { a: '1', b: '1', c: '2', d: '1', e: '2', mh: '1' }, waiting = {};
+  function loadFile(name) {
+    if (waiting[name]) return waiting[name];
+    return (waiting[name] = new Promise(function (res, rej) {
+      var sc = document.createElement('script');
+      sc.src = 'assets/ld8-' + name + '.js?v=' + (GROUP_VER[name] || '1');
+      sc.onload = function () { res(); };
+      sc.onerror = function () { delete waiting[name]; rej(new Error('Không tải được phần mã của công cụ (ld8-' + name + '.js). Hãy kiểm tra đường truyền rồi bấm Thử lại.')); };
+      document.head.appendChild(sc);
+    }));
+  }
+  /** Bảo đảm đã nạp tệp chứa công cụ 'key'. */
+  function needTool(key) { var g = TOOL_GROUP[key]; return g ? loadFile(g) : Promise.resolve(); }
+  /** Trang chính 15 nút: cần tên, mô tả và tác giả của mọi công cụ. */
+  function needAll() { return Promise.all(['a', 'b', 'c', 'd', 'e', 'mh'].map(loadFile)); }
+  function needModels() { return loadFile('mh'); }
+
   function needLogin(msg) {
     root.innerHTML = top() + '<div class="x-wrap"><div class="x-card" style="max-width:640px;margin:60px auto"><header><h3>KPI lãnh đạo</h3></header><div class="bd"><p style="margin-bottom:12px">' + msg + '</p><a class="x-btn pri" href="index.html" target="_top">Mở phần mềm KPI để đăng nhập</a> <button class="x-btn" data-act="retry" type="button">Thử lại</button></div></div></div>';
   }
   var seq = 0;
   async function render() {
-    var my = ++seq, parts = location.hash.replace(/^#\/?/, '').split('/'), key = parts[0] || '', pg = PAGES[key];
+    var my = ++seq, parts = location.hash.replace(/^#\/?/, '').split('/'), key = parts[0] || '';
     if (!S.boot) return;
     window.scrollTo(0, 0);
+    // chỉ tải phần mã của đúng công cụ đang mở; trang chính 15 nút mới tải cả 5 tệp
+    try { await (ONLY ? needTool(ONLY) : (TOOL_GROUP[key] ? needTool(key) : (key === 'giaithich' ? Promise.all([needTool(parts[1]), needModels()]) : needAll()))); }
+    catch (e) { root.innerHTML = top() + '<div class="x-wrap"><div class="x-note"><b>Không mở được công cụ.</b> ' + esc(e.message || e) + '</div><button class="x-btn" data-act="retry" type="button">Thử lại</button></div>'; return; }
+    if (my !== seq) return;
+    var pg = PAGES[key];
     if (ONLY) { // chỉ được mở một công cụ: mọi đường dẫn khác đều đưa về công cụ đó
       if (key === 'giaithich' && parts[1] === ONLY) return explain(ONLY, my);
       key = ONLY; pg = PAGES[ONLY];
@@ -295,19 +326,46 @@ window.LD8 = (function () {
   });
   window.addEventListener('hashchange', render);
 
+  /** Chọn kỳ hiển thị; trả về false nếu phần mềm chưa có kỳ nào. */
+  function pickPeriod() {
+    var saved = ''; try { saved = sessionStorage.getItem('ld8_pid') || ''; } catch (e) { /* bỏ qua */ }
+    var ps = S.boot.periods || [], pick = ps.filter(function (p) { return p.id === saved; })[0] || ps.filter(function (p) { return p.phase === 'mo' && p.type === 'thang' && p.startDate <= new Date().toISOString().slice(0, 10); })[0] || ps.filter(function (p) { return p.phase !== 'khoa'; })[0] || ps[0];
+    if (!pick) return false;
+    S.pid = pick.id;
+    return true;
+  }
+  /** Cửa chặn: trang 15 công cụ chỉ dành cho lãnh đạo và quản trị; chế độ một công cụ (?chi=) thì ai cũng mở được. */
+  function blocked() { return !ONLY && !S.boot.user.isAdmin && !S.boot.hasReports; }
+
   async function start() {
     root.innerHTML = '<div class="x-loading">Đang tải…</div>';
     if (!localStorage.getItem('kpi_token')) return needLogin('Anh/chị chưa đăng nhập phần mềm KPI trên trình duyệt này. Hãy đăng nhập ở phần mềm KPI, sau đó quay lại trang này.');
+    // Phần mềm KPI đã lưu sẵn thông tin đăng nhập ở lần trước (cùng một trình duyệt): dùng ngay để vẽ trang,
+    // rồi hỏi lại máy chủ ở phía sau. Nhờ vậy bớt được một lượt gọi Apps Script (khoảng 2–3 giây) mỗi lần mở trang.
+    var saved = null;
+    try { saved = JSON.parse(localStorage.getItem('kpi_boot') || 'null'); } catch (e) { saved = null; }
+    if (saved && saved.user && (saved.periods || []).length) {
+      S.boot = saved;
+      if (!blocked() && pickPeriod()) {
+        render();
+        API.call('bootstrap', {}).then(function (b2) {
+          var same = JSON.stringify(b2) === JSON.stringify(saved);
+          S.boot = b2;
+          if (blocked()) return needLogin('Trang này dành cho lãnh đạo có cán bộ do mình phụ trách và quản trị hệ thống.');
+          if (!same) { pickPeriod(); render(); }
+        }, function (e) { if (e && e.code === 'AUTH') needLogin('Phiên đăng nhập đã hết hạn. Hãy đăng nhập lại ở phần mềm KPI.'); });
+        return;
+      }
+      S.boot = null;
+    }
     try { S.boot = await API.call('bootstrap', {}); } catch (e) { S.boot = null; return needLogin('Phiên đăng nhập đã hết hạn hoặc không kết nối được máy chủ (' + esc(e.message || e) + ').'); }
-    // Trang 15 công cụ vẫn chỉ dành cho lãnh đạo và quản trị; riêng chế độ một công cụ (?chi=) thì ai cũng mở được,
-    // phạm vi số liệu đã do máy chủ cắt sẵn (cán bộ chỉ thấy của mình, từ cấp phó trở lên thấy cả đơn vị).
-    if (!ONLY && !S.boot.user.isAdmin && !S.boot.hasReports) return needLogin('Trang này dành cho lãnh đạo có cán bộ do mình phụ trách và quản trị hệ thống.');
-    var saved = ''; try { saved = sessionStorage.getItem('ld8_pid') || ''; } catch (e) { /* bỏ qua */ }
-    var ps = S.boot.periods, pick = ps.filter(function (p) { return p.id === saved; })[0] || ps.filter(function (p) { return p.phase === 'mo' && p.type === 'thang' && p.startDate <= new Date().toISOString().slice(0, 10); })[0] || ps.filter(function (p) { return p.phase !== 'khoa'; })[0] || ps[0];
-    if (!pick) return needLogin('Phần mềm chưa có kỳ đánh giá nào.');
-    S.pid = pick.id;
+    if (blocked()) return needLogin('Trang này dành cho lãnh đạo có cán bộ do mình phụ trách và quản trị hệ thống.');
+    if (!pickPeriod()) return needLogin('Phần mềm chưa có kỳ đánh giá nào.');
     render();
   }
+
+  // tự khởi động (trước đây do ld8-e.js gọi); hoãn một nhịp để window.LD8 kịp có giá trị cho các tệp nạp sau
+  setTimeout(start, 0);
 
   return {
     S: S, P: P, ACT: ACT, ST: ST, COLORS: COLORS, ICON: ICON,

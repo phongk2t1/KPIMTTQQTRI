@@ -17,15 +17,78 @@ function getSpreadsheet_() {
   return SpreadsheetApp.openById(KPI_SHEET_ID);
 }
 
+/* ---------- Bộ nhớ đệm dữ liệu trang tính ----------
+ * Phần chậm nhất của mỗi lượt gọi là đọc các trang tính (getDataRange). Dữ liệu đó giống nhau với mọi người dùng,
+ * nên giữ lại trong CacheService của chính dự án (chỉ máy chủ đọc được, không gửi ra ngoài) để lượt sau khỏi đọc lại.
+ *
+ * Cách bảo đảm không bao giờ dùng số liệu cũ:
+ *  - Mỗi khoá đệm mang theo "số phiên bản dữ liệu" (KPI_DATA_VER trong Script Properties).
+ *  - Bất cứ thao tác ghi nào (thêm, sửa, xoá dòng của các bảng KPI) đều tăng số này, nên toàn bộ đệm cũ hết hiệu lực ngay.
+ *  - Đệm cũng tự hết hạn sau KPI_CACHE_SEC giây, phòng khi có người sửa thẳng trên Google Sheet
+ *    (lúc đó máy chủ không biết; muốn thấy ngay thì chạy tay hàm xoaBoNhoDem()).
+ *  - Chỉ đệm bảng mà mọi ô đều là chuỗi (các trang tính của phần mềm đều định dạng văn bản '@'),
+ *    để dữ liệu lấy từ đệm giống hệt dữ liệu đọc thẳng từ trang tính. */
+var KPI_CACHE_SEC = 600;        // 10 phút
+var KPI_CACHE_CHUNK = 24000;    // CacheService giới hạn 100 KB mỗi khoá; cắt nhỏ cho chắc
+var KPI_CACHE_MAX_CHUNKS = 150; // bảng quá lớn (hơn ~3,6 triệu ký tự JSON) thì thôi không đệm
+
+function kpiDataVer_() {
+  var p = PropertiesService.getScriptProperties(), v = p.getProperty('KPI_DATA_VER');
+  if (!v) { v = '1'; p.setProperty('KPI_DATA_VER', v); }
+  return v;
+}
+/** Tăng số phiên bản dữ liệu: mọi mục đệm cũ lập tức hết hiệu lực. */
+function kpiBumpVer_() {
+  var p = PropertiesService.getScriptProperties(), v = String(Number(p.getProperty('KPI_DATA_VER') || 1) + 1);
+  p.setProperty('KPI_DATA_VER', v);
+  return v;
+}
+/** Chạy tay khi đã sửa thẳng trên Google Sheet và muốn phần mềm thấy ngay. */
+function xoaBoNhoDem() { Logger.log('Đã xoá bộ nhớ đệm, số phiên bản dữ liệu mới: ' + kpiBumpVer_()); }
+
+function makeTableCache_(ver) {
+  var c = CacheService.getScriptCache();
+  function key(t, i) { return 'kpi|' + ver + '|' + t + '|' + i; }
+  return {
+    get: function (t) {
+      var n = Number(c.get(key(t, 'n')) || 0);
+      if (!(n > 0)) return null;
+      var want = [], i;
+      for (i = 0; i < n; i++) want.push(key(t, i));
+      var got = c.getAll(want), s = '';
+      for (i = 0; i < n; i++) { var part = got[key(t, i)]; if (part === undefined || part === null) return null; s += part; }
+      try { return JSON.parse(s); } catch (e) { return null; }
+    },
+    put: function (t, data) {
+      var s;
+      try { s = JSON.stringify(data); } catch (e) { return; }
+      var n = Math.ceil(s.length / KPI_CACHE_CHUNK);
+      if (!n || n > KPI_CACHE_MAX_CHUNKS) return;
+      var o = {};
+      for (var i = 0; i < n; i++) o[key(t, i)] = s.substr(i * KPI_CACHE_CHUNK, KPI_CACHE_CHUNK);
+      o[key(t, 'n')] = String(n);
+      try { c.putAll(o, KPI_CACHE_SEC); } catch (e) { /* đệm đầy hoặc quá cỡ thì bỏ qua, chỉ chậm hơn chứ không sai */ }
+    }
+  };
+}
+
 /** Kho dữ liệu trên Google Sheet: mỗi bảng là một trang tính, dòng 1 là tiêu đề cột tiếng Việt (KPI_LABELS). */
-function makeSheetStore_(ss) {
-  var cache = {}, metas = {}, found = {};
+function makeSheetStore_(ss, tc) {
+  var cache = {}, metas = {}, found = {}, bumped = false;
+  /** Đánh dấu đã ghi: tăng ngay số phiên bản để không ai đọc trúng đệm cũ. */
+  function dirty() { if (!bumped) { bumped = true; kpiBumpVer_(); } }
+  function allText(v) { // chỉ đệm khi mọi ô là chuỗi, để bản đệm giống hệt bản đọc thẳng
+    for (var i = 0; i < v.length; i++) for (var j = 0; j < v[i].length; j++) if (typeof v[i][j] !== 'string') return false;
+    return true;
+  }
   function load(t) {
     if (cache[t]) return cache[t];
     var sh = ss.getSheetByName(KPI_SHEETS[t]);
     if (!sh) throw new Error('Thiếu trang tính "' + KPI_SHEETS[t] + '". Hãy chạy hàm setup().');
     var byLabel = {};
     KPI_TABLES[t].forEach(function (f) { byLabel[KPI_LABELS[t][f]] = f; });
+    var hit = tc ? tc.get(t) : null;
+    if (hit && hit.head && hit.rows) return (cache[t] = { sh: sh, head: hit.head, rows: hit.rows });
     var v = sh.getDataRange().getValues();
     var head = v[0].map(function (h) { h = String(h).trim(); return byLabel[h] || h; });
     var rows = v.slice(1).map(function (r) {
@@ -33,6 +96,7 @@ function makeSheetStore_(ss) {
       head.forEach(function (h, j) { if (h) o[h] = r[j]; });
       return o;
     });
+    if (tc && allText(v)) tc.put(t, { head: head, rows: rows });
     return (cache[t] = { sh: sh, head: head, rows: rows });
   }
   function cell(v) {
@@ -46,29 +110,31 @@ function makeSheetStore_(ss) {
     return -1;
   }
   return {
+    /** Gọi sau khi xử lý xong một yêu cầu có ghi: chốt lại số phiên bản để đệm không giữ trạng thái ghi dở. */
+    flush: function () { if (bumped) kpiBumpVer_(); },
     all: function (t) { return load(t).rows.filter(function (r) { return String(r.id) !== ''; }); },
     insert: function (t, row) {
-      var T = load(t);
+      var T = load(t); dirty();
       T.sh.getRange(T.rows.length + 2, 1, 1, T.head.length).setNumberFormat('@').setValues([toRow(T, row)]);
       var o = {};
       T.head.forEach(function (h) { if (h) o[h] = row[h] === undefined ? '' : row[h]; });
       T.rows.push(o);
     },
     update: function (t, id, patch) {
-      var T = load(t), i = indexOf(T, id);
+      var T = load(t), i = indexOf(T, id); dirty();
       if (i < 0) throw new Error('Không tìm thấy bản ghi ' + id + ' trong ' + t);
       Object.keys(patch).forEach(function (k) { T.rows[i][k] = patch[k]; });
       T.sh.getRange(i + 2, 1, 1, T.head.length).setNumberFormat('@').setValues([toRow(T, T.rows[i])]);
     },
     remove: function (t, id) {
-      var T = load(t), i = indexOf(T, id);
+      var T = load(t), i = indexOf(T, id); dirty();
       if (i < 0) return;
       T.sh.deleteRow(i + 2);
       T.rows.splice(i, 1);
     },
     insertMany: function (t, rows) { // thêm nhiều dòng trong một lần ghi
       if (!rows.length) return;
-      var T = load(t);
+      var T = load(t); dirty();
       T.sh.getRange(T.rows.length + 2, 1, rows.length, T.head.length).setNumberFormat('@').setValues(rows.map(function (r) { return toRow(T, r); }));
       rows.forEach(function (row) {
         var o = {};
@@ -77,7 +143,7 @@ function makeSheetStore_(ss) {
       });
     },
     updateMany: function (t, list) { // sửa nhiều dòng, gom các dòng liền nhau thành một lần ghi
-      var T = load(t), nums = [];
+      var T = load(t), nums = []; dirty();
       list.forEach(function (x) {
         var i = indexOf(T, x.id);
         if (i < 0) return;
@@ -105,7 +171,7 @@ function makeSheetStore_(ss) {
       return out;
     },
     replaceGroup: function (t, field, value, rows) {
-      var G = meta(t), old = locate(G, t, field, value), targets = [];
+      var G = meta(t), old = locate(G, t, field, value), targets = []; dirty();
       for (var i = 0; i < rows.length; i++) targets.push(i < old.length ? old[i] : ++G.last); // ghi đè dòng cũ, thừa thì nối cuối
       var k = 0;
       runs(targets).forEach(function (r) {
@@ -257,17 +323,20 @@ function doPost(e) {
     try { lock.waitLock(28000); }
     catch (x) { return json_({ ok: false, error: 'Máy chủ đang bận ghi dữ liệu, vui lòng bấm lại sau ít giây.' }); }
   }
+  var store = null;
   try {
     var ss = getSpreadsheet_(), env = makeEnv_();
     env.usage = usageEnv_(ss); // nhật ký sử dụng
     env.locked = !!lock;       // chỉ gộp nhật ký cũ khi đang giữ khoá ghi
     env.modelInfo = function (id) { return KPI_modelInfo_(ss, id); }; // KPI lãnh đạo › Giải thích công cụ
     env.linkSync = function (o) { return KPI_linkSync_(ss, o); }; // Quản trị › Cập nhật KPI từ link (tự giữ khoá ghi trong lúc ghi)
-    var core = KPI_createCore(makeSheetStore_(ss), env);
+    store = makeSheetStore_(ss, makeTableCache_(kpiDataVer_())); // đọc qua bộ nhớ đệm, tự hết hiệu lực mỗi khi có ghi
+    var core = KPI_createCore(store, env);
     return json_(core.handle(req));
   } catch (x) {
     return json_({ ok: false, error: 'Lỗi máy chủ: ' + x.message });
   } finally {
+    if (store) { try { store.flush(); } catch (x2) { /* bỏ qua */ } }
     if (lock) lock.releaseLock();
   }
 }

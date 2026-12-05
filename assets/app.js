@@ -216,6 +216,10 @@
     for (var k = 0; k < rows.length; k++) {
       var t = E.tasks[rows[k]], no = 'Công việc số ' + (rows[k] + 1);
       if (t.isNew && !String(t.name).trim()) return toast(no + ' (việc thêm mới) chưa ghi tên.', true);
+      if (mode === 'score' && t.apKind === 'phe' && t.apTo) { // trình cấp trên phê duyệt: cấp trên mới chấm H, Q, T
+        if (!t.code) return toast(no + ' chưa có mã trong Danh mục sản phẩm nên không trình phê duyệt được. Hãy chọn “Chấm ký duyệt”.', true);
+        continue;
+      }
       if (mode === 'score' && !t.code && !KPI_calc(t.m)) return toast(no + ' chưa chọn đủ 5 mức A–E ở khối lãnh đạo chấm.', true);
       if (mode === 'score' && t.code && (t.m || []).some(function (v) { return v; }) && !KPI_calc(t.m)) return toast(no + ': muốn điều chỉnh theo A–E thì chọn đủ 5 mức ở khối lãnh đạo, không thì để trống cả 5.', true);
       if (mode === 'score' && t.code && (Number(t.H) < 1 || Number(t.Q) < 1 || Number(t.T) < 1) && !String(t.note || '').trim()) return toast(no + ' bị giảm điểm (H, Q hoặc T dưới 1): hãy ghi lý do ở ô nhận xét để cán bộ được biết.', true);
@@ -233,6 +237,7 @@
           if (t.isNew && t.src) x.src = t.src; // giao nối tiếp từ việc của người giao
           if (t.isNew) { x.workDate = t.workDate; x.actual = t.actual; x.plan = t.plan; }
           if (t.code) { x.code = t.code; x.h = t.H; x.q = t.Q; x.t = t.T; x.deadline = t.deadline; } // việc trong Danh mục sản phẩm
+          if (t.apKind === 'phe' && t.apTo) x.approve = { kind: 'phe', to: t.apTo }; // chuyển cấp trên phê duyệt thay vì tự ký duyệt
           return x;
         })
       });
@@ -244,7 +249,10 @@
         if (cur && !cur.locked) { cur.m = k.m; cur.note = k.note; }
       });
       redrawTable();
-      toast(mode === 'assign' ? 'Đã giao ' + sent.length + ' công việc cho cán bộ.' : mode === 'score' ? 'Đã chấm điểm ' + sent.length + ' công việc.' : 'Đã gửi nhận xét, cán bộ được sửa lại ' + sent.length + ' công việc.');
+      var fw = sent.filter(function (t) { return t.apKind === 'phe' && t.apTo; }).length;
+      toast(mode === 'assign' ? 'Đã giao ' + sent.length + ' công việc cho cán bộ.'
+        : mode === 'score' ? (fw ? 'Đã chuyển ' + fw + ' việc lên cấp trên phê duyệt' + (sent.length > fw ? ', chấm ' + (sent.length - fw) + ' việc.' : '.') : 'Đã chấm điểm ' + sent.length + ' công việc.')
+        : 'Đã gửi nhận xét, cán bộ được sửa lại ' + sent.length + ' công việc.');
     });
   }
 
@@ -769,7 +777,7 @@
     var pc = KPI_calc(t.pm), tags = (t.locked ? '<span class="badge b-green" title="Người phụ trách đã chấm, cán bộ không sửa được">🔒 Đã chấm' + (t.mDate ? ' ' + h(t.mDate.slice(0, 5)) + ' ' + h(String(t.mTime || '').slice(0, 5)) : '') + '</span>' : '') +
       (t.isNew ? '<span class="badge b-amber">Việc mới, chưa lưu</span>' : '') + (t.by ? '<span class="badge b-purple">Người phụ trách thêm</span>' : '') +
       (!edit && t.repeat ? '<span class="badge b-blue">Lặp lại</span>' : '') + (t.from ? '<span class="badge b-gray">Từ ' + h(t.from) + '</span>' : '') +
-      (pc ? '<span class="badge b-purple">Kỳ trước chấm ' + pc.n + ' · ' + fmt(pc.point) + 'đ</span>' : '');
+      (pc ? '<span class="badge b-purple">Kỳ trước chấm ' + pc.n + ' · ' + fmt(pc.point) + 'đ</span>' : '') + apBadge(t);
     name += (edit && !t.isNew ? '<label class="chk small no-print"><input type="checkbox" data-fld="repeat" data-t="' + ti + '"' + (t.repeat ? ' checked' : '') + '>Việc lặp lại: tự đưa sang kỳ sau</label>' : '') + (tags ? '<div class="tags">' + tags + '</div>' : '') +
       (!mgr && t.note ? '<div class="mnote"><b>Nhận xét của người phụ trách:</b> ' + h(t.note) + '</div>' : '') + // người tự chấm thấy nhận xét ngay tại công việc
       extraHtml(t, ti, edit && !t.isNew) + flowHtml(t, ti);
@@ -788,7 +796,7 @@
     }
     }
     if (mgr) {
-      cells += '<td class="c-note">' + (mEdit ? '<textarea rows="2" data-fld="note" data-t="' + ti + '" placeholder="Nhận xét cho việc này (không bắt buộc)" aria-label="Nhận xét cho công việc ' + (ti + 1) + '">' + h(t.note || '') + '</textarea>' + (t.code ? hqHelpHtml(t, ti) + '<div class="tx mg hq"><b>Hệ số xác nhận</b><div class="hqt">' + hqtSel(t, ti, 'H') + hqtSel(t, ti, 'Q') + hqtSel(t, ti, 'T') + '</div></div>' : '') + confirmHtml(t, ti) : (t.note ? h(t.note) : '<span class="muted">–</span>')) + '</td>' +
+      cells += '<td class="c-note">' + (mEdit ? '<textarea rows="2" data-fld="note" data-t="' + ti + '" placeholder="Nhận xét cho việc này (không bắt buộc)" aria-label="Nhận xét cho công việc ' + (ti + 1) + '">' + h(t.note || '') + '</textarea>' + (t.code ? hqHelpHtml(t, ti) + '<div class="tx mg hq"><b>Hệ số xác nhận</b><div class="hqt">' + hqtSel(t, ti, 'H') + hqtSel(t, ti, 'Q') + hqtSel(t, ti, 'T') + '</div></div>' + approveHtml(t, ti) : '') + confirmHtml(t, ti) : (t.note ? h(t.note) : '<span class="muted">–</span>')) + '</td>' +
         '<td class="no-print center nowrap">' + (mEdit ? '<button type="button" class="btn sm ok" data-act="scoreOne" data-t="' + ti + '">' + (t.code ? 'Xác nhận' : 'Chấm điểm') + '</button>' +
           (fixing && t.locked ? ' <button type="button" class="btn sm" data-act="editCancel" data-t="' + ti + '">Huỷ</button>' : '') +
           (t.isNew ? ' <button type="button" class="btn sm danger" title="Bỏ việc vừa thêm" data-act="taskDel" data-t="' + ti + '">×</button>' : '')
@@ -2800,6 +2808,15 @@
   function returnKindName(k) { var l = (S.config.returnKinds || RETURN_KINDS).filter(function (x) { return x[0] === k; })[0]; return l ? l[1] : k; }
   /* ---------- Chuyển việc để chấm điểm: cán bộ chọn người phụ trách cho từng việc ---------- */
   function rvOf(t) { return String(((t || {}).x || {}).rv || ''); }
+  /** Huy hiệu cho biết việc đang chờ cấp trên phê duyệt hay đã được phê duyệt. */
+  function apBadge(t) {
+    var ap = ((t || {}).x || {}).ap;
+    if (!ap) return '';
+    var to = apName(ap.to), by = apName(ap.by);
+    return ap.done
+      ? '<span class="badge b-green">Đã phê duyệt' + (to ? ': ' + h(to) : '') + '</span>'
+      : '<span class="badge b-amber">Chờ ' + (to ? h(to) : 'cấp trên') + ' phê duyệt' + (by ? ' (do ' + h(by) + ' trình)' : '') + '</span>';
+  }
   function rvName(id) { return ((E.d.reviewers || []).filter(function (u) { return u.id === id; })[0] || {}).fullName || ''; }
   /** Ô chọn người chấm và nút Trình chấm của một dòng việc (chỉ hiện trên phiếu của chính cán bộ, việc chưa chấm). */
   function rvHtml(t, ti) {
@@ -3088,6 +3105,24 @@
       toast('Đã lấy tệp kết quả của cấp dưới làm minh chứng.');
     });
   };
+
+  /** Tên người, tìm trong danh sách cấp trên và danh sách người chấm mà máy chủ đã gửi kèm phiếu. */
+  function apName(id) {
+    var u = (E.d.bosses || []).concat(E.d.reviewers || []).filter(function (x) { return String(x.id) === String(id); })[0];
+    return u ? String(u.fullName || '') : '';
+  }
+  /** Ô chọn hình thức duyệt: ký duyệt (tự mình duyệt) hay phê duyệt (chuyển cấp trên duyệt tiếp).
+   *  Chỉ hiện với việc có mã trong Danh mục sản phẩm, vì phải có điểm chuẩn mới tính được điểm phê duyệt. */
+  function approveHtml(t, ti) {
+    var bs = E.d.bosses || [];
+    if (!t.code || t.isNew || !bs.length) return '';
+    var phe = t.apKind === 'phe';
+    return '<div class="tx mg ap"><b>Hình thức duyệt</b>' +
+      '<label class="ck"><input type="radio" name="ap' + ti + '" data-fld="apKind" data-t="' + ti + '" value="ky"' + (phe ? '' : ' checked') + '>Chấm ký duyệt<div class="muted small">Mình duyệt, không chuyển cho ai nữa. Điểm tính cho cán bộ trình việc và cho mình.</div></label>' +
+      '<label class="ck"><input type="radio" name="ap' + ti + '" data-fld="apKind" data-t="' + ti + '" value="phe"' + (phe ? ' checked' : '') + '>Chấm phê duyệt<div class="muted small">Chuyển việc sang cấp trên chấm tiếp. Cấp trên được điểm tối đa, mình được đúng điểm cấp trên vừa chấm.</div></label>' +
+      '<div id="apTo' + ti + '"' + (phe ? '' : ' hidden') + '><label>Cấp trên phê duyệt<select data-fld="apTo" data-t="' + ti + '">' +
+      opts(bs.map(function (b) { return [b.id, b.fullName + (b.title ? ' – ' + b.title : '')]; }), t.apTo || bs[0].id) + '</select></label></div></div>';
+  }
 
   /** Ô người phụ trách xác nhận khi chấm một việc. */
   function confirmHtml(t, ti) {
@@ -4082,6 +4117,7 @@
     E.tasks[+el.dataset.t][el.dataset.fld] = el.type === 'checkbox' ? el.checked : el.value;
     if (el.dataset.fld === 'qty') updateTotals();
     if (el.dataset.fld === 'name') updateTotals();
+    if (el.dataset.fld === 'apKind') { var ap = document.getElementById('apTo' + el.dataset.t); if (ap) ap.hidden = el.value !== 'phe'; }
   });
   document.addEventListener('change', function (ev) {
     var el = ev.target;

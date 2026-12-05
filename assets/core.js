@@ -394,6 +394,23 @@ function KPI_createCore(store, env) {
     if (rm > KPI_LEVELS.pho.rank || !str(me.unitId) || !unitWithin(owner.unitId, me.unitId)) return false;
     return rm < ro || (ro === KPI_LEVELS.truong.rank && str(owner.unitId) !== str(me.unitId));
   }
+  /** Những người ở TRÊN một cán bộ trong cây phụ trách: người phụ trách trực tiếp, rồi người phụ trách của người đó,
+   *  lần lượt lên đến Thủ trưởng, kèm người được khai là quản lý vượt cấp. Dùng cho việc trình cấp trên phê duyệt. */
+  function bossChain(u) {
+    var out = [], seen = {}, walked = {}, cur = u, guard = 0;
+    seen[str(u.id)] = 1; walked[str(u.id)] = 1;
+    function push(b) { if (b && on(b.active) && !seen[str(b.id)]) { seen[str(b.id)] = 1; out.push(b); } }
+    extraOf(u).forEach(function (x) { push(find('Users', x)); });
+    while (cur && guard++ < 20) {
+      var up = str(cur.managerId);
+      if (!up || walked[up]) break;
+      walked[up] = 1;
+      cur = find('Users', up);
+      push(cur);
+    }
+    return out;
+  }
+  function bossList(u) { return bossChain(u).map(function (b) { return { id: str(b.id), fullName: str(b.fullName), title: str(b.title), level: str(b.level) || 'canbo' }; }); }
   /** Người chấm mà cán bộ đã chọn cho một việc (khai ở ô meta của dòng việc). */
   function taskRv(t) { return str((t && t.x ? t.x : {}).rv); }
   /** Những người cán bộ được chọn để chuyển việc sang chấm điểm: đúng quy tắc giao việc (cấp trên trong cây, Trưởng, Phó đơn vị). */
@@ -894,6 +911,7 @@ function KPI_createCore(store, env) {
     out.ev.tasks.forEach(function (t) { if (evd[t.id]) t.ev = evd[t.id]; });
     out.canUpload = !!env.evidence;
     out.reviewers = reviewerList(owner); // để cán bộ chọn người chấm cho từng việc
+    out.bosses = bossList(me);            // để người chấm chọn cấp trên phê duyệt thay vì tự ký duyệt
     out.rule = rule();
     out.workHours = workHours(period);
     var rated = find('Ratings', str(period.id) + '|' + str(owner.id));
@@ -1088,6 +1106,7 @@ function KPI_createCore(store, env) {
       err(phaseOf(period) === 'khoa' ? 'Kỳ đánh giá đã khoá.' : 'Chỉ người phụ trách trực tiếp hoặc quản lý vượt cấp mới chấm điểm được cho cán bộ này.');
     }
     var tasks = ev ? loadTasks(ev.id) : [], byId = {}, at = stamp(), unlock = d.mode === 'note', assign = d.mode === 'assign', n = 0, added = 0, catMap = catalogMap();
+    var approved = []; // việc vừa được cấp trên phê duyệt: ghi điểm cho người phê duyệt và cho người đã trình lên
     var lim = perms(me, ev, owner, period).limited;
     tasks.forEach(function (t) { byId[t.id] = t; });
     (Array.isArray(d.tasks) ? d.tasks : []).slice(0, 400).forEach(function (x) {
@@ -1113,6 +1132,21 @@ function KPI_createCore(store, env) {
         if (!note) err('Hãy ghi nhận xét cho công việc ' + label + ' để cán bộ biết cần điều chỉnh gì.');
         t.note = note; delete t.locked;
       } else {
+        /* Chấm phê duyệt: không tự ký duyệt mà chuyển việc lên cấp trên chấm tiếp.
+         * Việc sang bảng “Việc chờ chấm” của cấp trên; chấm xong thì cả người phê duyệt và người trình đều được ghi điểm. */
+        var apTo = (x.approve && str(x.approve.kind) === 'phe') ? cut(x.approve.to, 30).trim() : '';
+        if (apTo) {
+          if (x.isNew || !byId[str(x.id)]) err('Việc vừa thêm thì chưa trình phê duyệt được; hãy giao việc hoặc chấm trước.');
+          if (t.locked) err('Công việc ' + label + ' đã chấm xong, không trình phê duyệt được nữa.');
+          if (!t.code) err('Công việc ' + label + ' không có mã trong Danh mục sản phẩm nên không có điểm chuẩn để phê duyệt. Hãy chấm ký duyệt.');
+          if (apTo === str(owner.id)) err('Không trình phê duyệt về chính cán bộ đã gửi việc này.');
+          if (!bossChain(me).some(function (b) { return str(b.id) === apTo; })) err('Người phê duyệt phải là cấp trên của anh/chị trong cây phụ trách.');
+          t.note = note;
+          t.x = t.x || {};
+          t.x.ap = { to: apTo, by: str(me.id), at: nowIso() };
+          t.x.rv = apTo; t.x.sb = nowIso(); delete t.x.rt;
+          n++; return;
+        }
         if (t.code) { // việc trong danh mục: xác nhận bằng hệ số H (khối lượng), Q (chất lượng), T (tiến độ)
           var H = coef('H', x.h), Q = coef('Q', x.q), T = coef('T', x.t);
           if (Q === 0) H = 0; // sản phẩm không sử dụng được thì không ghi nhận khối lượng
@@ -1128,6 +1162,7 @@ function KPI_createCore(store, env) {
           t.m = m; t.note = note; t.locked = true; t.mBy = str(me.id); t.mDate = at.date; t.mTime = at.time;
           confirmTask(t, x);
         }
+        if (t.x && t.x.ap && str(t.x.ap.to) === str(me.id)) { t.x.ap.done = nowIso(); approved.push(t); }
         if (t.x && t.x.sb) delete t.x.sb; // chấm xong thì việc ra khỏi danh sách chờ chấm
       }
       n++;
@@ -1148,6 +1183,7 @@ function KPI_createCore(store, env) {
     writeTasks(id, owner.id, period, tasks);
     log(id, me, assign ? 'Giao ' + n + ' công việc' : unlock ? 'Nhận xét, cho sửa lại ' + n + ' công việc' : 'Chấm điểm ' + n + ' công việc' + (added ? ' (thêm mới ' + added + ')' : ''),
       done ? 'Đã chấm đủ, điểm công nhận: ' + patch.finalTotal : '');
+    approved.forEach(function (t) { creditApproval(me, period, owner, t); }); // phê duyệt xong: ghi điểm cho người phê duyệt và người trình
     if (!assign) creditScoring(me, period); // chấm xong (hoặc cho sửa lại) thì tính lại việc chấm điểm trong phiếu của người chấm
     return A.getEvaluation(me, { periodId: period.id, userId: owner.id });
   };
@@ -1166,7 +1202,7 @@ function KPI_createCore(store, env) {
       if (!done[str(r.evalId) + '|' + str(r.id)]) return;
       var x = {};
       try { x = JSON.parse(str(r.meta) || '{}') || {}; } catch (e) { x = {}; }
-      if (str(x.rv) === str(me.id)) n++;
+      if (str(x.rv) === str(me.id) && !x.ap) n++; // việc đi theo đường phê duyệt đã được ghi điểm riêng, không cộng ở đây
     });
     return n;
   }
@@ -1196,6 +1232,50 @@ function KPI_createCore(store, env) {
     if (n) row.qty = n;
     writeTasks(evId, str(me.id), period, tasks);
     store.update('Evaluations', evId, { taskCount: tasks.length, selfTotal: sumPoints(tasks, 's'), hours: hoursOf(tasks), updatedAt: nowIso() });
+  }
+
+  /* ---------- Phê duyệt văn bản cũng là một việc, của cả người phê duyệt lẫn người trình lên ----------
+   * Khi người chấm chọn “Chấm phê duyệt”, việc được chuyển lên cấp trên. Cấp trên chấm xong thì sinh hai dòng tự động:
+   *  - Trong phiếu của NGƯỜI PHÊ DUYỆT: cùng mã sản phẩm, H = Q = T = 1 nên được điểm tối đa, đúng bằng điểm chuẩn G.
+   *  - Trong phiếu của NGƯỜI TRÌNH LÊN (đồng chí Phó): cùng mã, cùng H, Q, T vừa chấm nên được đúng điểm thực đạt.
+   * Hai dòng này được đánh dấu x.auto nên lần phê duyệt sau ghi đè lại; người dùng sửa tay thì phần mềm để yên.
+   * Chỉ việc có mã trong Danh mục sản phẩm mới đi đường này, vì phải có điểm chuẩn mới tính được điểm tối đa. */
+  var APPROVE_TASK = 'pd-';
+  function creditApproval(scorer, period, owner, t) {
+    var ap = (t.x || {}).ap || {}, head = str(t.name).slice(0, 1500);
+    autoRow(str(ap.to), scorer, period, APPROVE_TASK + t.id, 'Phê duyệt: ' + head, t, owner, 1, 1, 1);
+    autoRow(str(ap.by), scorer, period, APPROVE_TASK + t.id, 'Trình phê duyệt: ' + head, t, owner, t.H, t.Q, t.T);
+  }
+  /** Thêm (hoặc cập nhật) một dòng việc tự sinh đã chấm sẵn trong phiếu của một cán bộ. */
+  function autoRow(userId, scorer, period, id, name, src, owner, H, Q, T) {
+    var u = find('Users', userId);
+    // Không đòi "Tự kê công việc": lãnh đạo thường không tự kê, nhưng việc phê duyệt vẫn phải được ghi điểm cho họ.
+    if (!u || !on(u.active) || !str(src.code) || phaseOf(period) === 'khoa') return;
+    if (str(u.id) === str(owner.id)) return; // không tự ghi điểm vào phiếu của chính cán bộ đã trình việc
+    var ev = evalOf(period.id, u.id), evId;
+    if (ev) evId = str(ev.id);
+    else {
+      if (phaseOf(period) !== 'mo') return; // kỳ đã quá hạn nhập thì không tự lập phiếu mới cho ai
+      evId = env.uuid();
+      store.insert('Evaluations', headerRow({ id: evId, periodId: str(period.id), userId: str(u.id), status: 'nhap', updatedAt: nowIso() }));
+    }
+    var tasks = loadTasks(evId), row = tasks.filter(function (r) { return r.id === id; })[0], at = stamp();
+    if (row && !(row.x || {}).auto) return; // dòng đã bị sửa tay: để nguyên, không ghi đè
+    if (!row) { row = cleanTask({ id: id, code: src.code, qty: src.qty, month: src.month }, period, catalogMap()); tasks.push(row); }
+    row.name = name;
+    row.qty = num(src.qty) > 0 ? num(src.qty) : 1;
+    row.H = num(H); row.Q = num(Q); row.T = num(T);
+    row.locked = true; row.mBy = str(scorer.id); row.mDate = at.date; row.mTime = at.time;
+    row.x = { auto: 'pd', src: { u: str(owner.id), t: str(src.id), n: cut(src.name, 200) } };
+    writeTasks(evId, str(u.id), period, tasks);
+    var any = tasks.some(function (r) { return r.locked; });
+    var patch = {
+      taskCount: tasks.length, selfTotal: sumPoints(tasks, 's'), hours: hoursOf(tasks), updatedAt: nowIso(),
+      mgrTotal: any ? sumLocked(tasks) : '', gTotal: any ? gLocked(tasks) : ''
+    };
+    if (allLocked(tasks)) { patch.finalTotal = sumLocked(tasks); patch.rating = ratingOf(patch.finalTotal); }
+    store.update('Evaluations', evId, patch);
+    log(evId, scorer, 'Ghi nhận việc phê duyệt', name.slice(0, 200));
   }
 
   /* ---------- Cán bộ chuyển việc để chấm điểm, người được chọn trả lại nếu sai ---------- */

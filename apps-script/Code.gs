@@ -43,6 +43,27 @@ function kpiBumpVer_() {
   p.setProperty('KPI_DATA_VER', v);
   return v;
 }
+
+/** Chạy tay trong trình soạn thảo: đo xem đọc mỗi trang tính mất bao lâu và có đệm được không.
+ *  Chỉ đọc, không sửa gì. Xem kết quả ở "Nhật ký thực thi". */
+function doTocDoDocBang() {
+  var ss = getSpreadsheet_(), tong = 0, dong = 0;
+  Logger.log('Bảng | số dòng | đọc thẳng (ms) | mọi ô đệm được?');
+  Object.keys(KPI_TABLES).forEach(function (t) {
+    var sh = ss.getSheetByName(KPI_SHEETS[t]);
+    if (!sh) { Logger.log(t + ' | (chưa có trang tính)'); return; }
+    var t0 = Date.now(), v = sh.getDataRange().getValues(), ms = Date.now() - t0;
+    var hop = true, la = '';
+    for (var i = 0; i < v.length && hop; i++) for (var j = 0; j < v[i].length; j++) {
+      var k = typeof v[i][j];
+      if (k !== 'string' && k !== 'number' && k !== 'boolean') { hop = false; la = k + ' ở dòng ' + (i + 1) + ' cột ' + (j + 1); break; }
+    }
+    tong += ms; dong += v.length - 1;
+    Logger.log(t + ' | ' + (v.length - 1) + ' | ' + ms + ' | ' + (hop ? 'được' : 'KHÔNG (' + la + ')') + ' | JSON ' + Math.round(JSON.stringify(v).length / 1024) + ' KB');
+  });
+  Logger.log('TỔNG: ' + dong + ' dòng, đọc hết ' + tong + ' ms');
+}
+
 /** Chạy tay khi đã sửa thẳng trên Google Sheet và muốn phần mềm thấy ngay. */
 function xoaBoNhoDem() { Logger.log('Đã xoá bộ nhớ đệm, số phiên bản dữ liệu mới: ' + kpiBumpVer_()); }
 
@@ -74,11 +95,16 @@ function makeTableCache_(ver) {
 
 /** Kho dữ liệu trên Google Sheet: mỗi bảng là một trang tính, dòng 1 là tiêu đề cột tiếng Việt (KPI_LABELS). */
 function makeSheetStore_(ss, tc) {
-  var cache = {}, metas = {}, found = {}, bumped = false, info = { trung: [], truot: [] };
+  var cache = {}, metas = {}, found = {}, bumped = false, info = { trung: [], truot: [], khongDem: [] };
   /** Đánh dấu đã ghi: tăng ngay số phiên bản để không ai đọc trúng đệm cũ. */
   function dirty() { if (!bumped) { bumped = true; kpiBumpVer_(); } }
-  function allText(v) { // chỉ đệm khi mọi ô là chuỗi, để bản đệm giống hệt bản đọc thẳng
-    for (var i = 0; i < v.length; i++) for (var j = 0; j < v[i].length; j++) if (typeof v[i][j] !== 'string') return false;
+  /* Chỉ đệm khi mọi ô là kiểu JSON giữ nguyên được (chuỗi, số, đúng/sai).
+   * Ô kiểu Ngày (Date) qua JSON sẽ thành chuỗi, khác với khi đọc thẳng trang tính, nên gặp là không đệm bảng đó. */
+  function cacheSafe(v) {
+    for (var i = 0; i < v.length; i++) for (var j = 0; j < v[i].length; j++) {
+      var k = typeof v[i][j];
+      if (k !== 'string' && k !== 'number' && k !== 'boolean') return false;
+    }
     return true;
   }
   function load(t) {
@@ -98,7 +124,7 @@ function makeSheetStore_(ss, tc) {
       head.forEach(function (h, j) { if (h) o[h] = r[j]; });
       return o;
     });
-    if (tc && allText(v)) tc.put(t, { head: head, rows: rows });
+    if (tc && cacheSafe(v)) tc.put(t, { head: head, rows: rows }); else if (tc) info.khongDem.push(t);
     return (cache[t] = { sh: sh, head: head, rows: rows });
   }
   function cell(v) {

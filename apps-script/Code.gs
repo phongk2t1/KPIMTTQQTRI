@@ -74,7 +74,7 @@ function makeTableCache_(ver) {
 
 /** Kho dữ liệu trên Google Sheet: mỗi bảng là một trang tính, dòng 1 là tiêu đề cột tiếng Việt (KPI_LABELS). */
 function makeSheetStore_(ss, tc) {
-  var cache = {}, metas = {}, found = {}, bumped = false;
+  var cache = {}, metas = {}, found = {}, bumped = false, info = { trung: [], truot: [] };
   /** Đánh dấu đã ghi: tăng ngay số phiên bản để không ai đọc trúng đệm cũ. */
   function dirty() { if (!bumped) { bumped = true; kpiBumpVer_(); } }
   function allText(v) { // chỉ đệm khi mọi ô là chuỗi, để bản đệm giống hệt bản đọc thẳng
@@ -87,9 +87,11 @@ function makeSheetStore_(ss, tc) {
     if (!sh) throw new Error('Thiếu trang tính "' + KPI_SHEETS[t] + '". Hãy chạy hàm setup().');
     var byLabel = {};
     KPI_TABLES[t].forEach(function (f) { byLabel[KPI_LABELS[t][f]] = f; });
-    var hit = tc ? tc.get(t) : null;
-    if (hit && hit.head && hit.rows) return (cache[t] = { sh: sh, head: hit.head, rows: hit.rows });
+    var tc0 = Date.now(), hit = tc ? tc.get(t) : null;
+    if (hit && hit.head && hit.rows) { info.trung.push(t + ':' + (Date.now() - tc0)); return (cache[t] = { sh: sh, head: hit.head, rows: hit.rows }); }
+    var tr0 = Date.now();
     var v = sh.getDataRange().getValues();
+    info.truot.push(t + ':' + (Date.now() - tr0));
     var head = v[0].map(function (h) { h = String(h).trim(); return byLabel[h] || h; });
     var rows = v.slice(1).map(function (r) {
       var o = {};
@@ -112,6 +114,8 @@ function makeSheetStore_(ss, tc) {
   return {
     /** Gọi sau khi xử lý xong một yêu cầu có ghi: chốt lại số phiên bản để đệm không giữ trạng thái ghi dở. */
     flush: function () { if (bumped) kpiBumpVer_(); },
+    /** Chẩn đoán: bảng nào lấy được từ đệm, bảng nào phải đọc trang tính, kèm số mili giây. */
+    cacheInfo: function () { return info; },
     all: function (t) { return load(t).rows.filter(function (r) { return String(r.id) !== ''; }); },
     insert: function (t, row) {
       var T = load(t); dirty();
@@ -323,16 +327,24 @@ function doPost(e) {
     try { lock.waitLock(28000); }
     catch (x) { return json_({ ok: false, error: 'Máy chủ đang bận ghi dữ liệu, vui lòng bấm lại sau ít giây.' }); }
   }
-  var store = null;
+  var store = null, t0 = Date.now(), tMark = {};
   try {
-    var ss = getSpreadsheet_(), env = makeEnv_();
+    var ss = getSpreadsheet_(); tMark.moBangTinh = Date.now() - t0;
+    var env = makeEnv_();
     env.usage = usageEnv_(ss); // nhật ký sử dụng
     env.locked = !!lock;       // chỉ gộp nhật ký cũ khi đang giữ khoá ghi
     env.modelInfo = function (id) { return KPI_modelInfo_(ss, id); }; // KPI lãnh đạo › Giải thích công cụ
     env.linkSync = function (o) { return KPI_linkSync_(ss, o); }; // Quản trị › Cập nhật KPI từ link (tự giữ khoá ghi trong lúc ghi)
+    var t1 = Date.now();
     store = makeSheetStore_(ss, makeTableCache_(kpiDataVer_())); // đọc qua bộ nhớ đệm, tự hết hiệu lực mỗi khi có ghi
-    var core = KPI_createCore(store, env);
-    return json_(core.handle(req));
+    tMark.soPhienBan = Date.now() - t1;
+    var core = KPI_createCore(store, env), t2 = Date.now();
+    var res = core.handle(req);
+    tMark.xuLy = Date.now() - t2;
+    tMark.tong = Date.now() - t0;
+    tMark.dem = store.cacheInfo();
+    if (res && typeof res === 'object') res._ms = tMark; // số đo thời gian máy chủ, để biết chỗ nào chậm
+    return json_(res);
   } catch (x) {
     return json_({ ok: false, error: 'Lỗi máy chủ: ' + x.message });
   } finally {

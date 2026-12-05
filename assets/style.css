@@ -715,3 +715,26 @@ input[type=text], input[type=password], input[type=number], input[type=date], in
   .login-card { padding: 24px 18px; }
   .login-card .btn.primary, .login-card input { height: 48px; }   /* đủ to cho ngón tay */
 }
+
+/* ----- Hồ sơ cán bộ: bấm loại việc ở biểu đồ tròn để lọc, ô tích bật tắt đường biểu đồ ----- */
+.ld-donut .sl { cursor: pointer; transition: stroke-width .12s, opacity .12s; }
+.ld-donut .sl:hover { opacity: .85; }
+.ld-donut .sl.mo { opacity: .34; }                 /* đang lọc loại khác thì làm mờ phần còn lại */
+.ld-donut li { margin: 0; }
+.ld-dk { display: flex; align-items: center; gap: 8px; width: 100%; border: 1px solid transparent; background: none;
+  font: inherit; font-size: 14.5px; text-align: left; padding: 5px 8px; border-radius: 10px; cursor: pointer; color: inherit; }
+.ld-dk:hover { background: var(--pri-l); }
+.ld-dk.on { background: var(--pri-l); border-color: #b9cdf3; font-weight: 700; color: var(--pri-d); }
+.ld-dk i { flex: none; width: 14px; height: 14px; border-radius: 50%; }
+.ld-dk-note { flex-basis: 100%; margin: 6px 0 0; font-size: 13px; }
+.ld-dk-clr { border: 1px solid var(--line); background: #fff; border-radius: 8px; padding: 2px 10px; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
+.ld-dk-clr:hover { background: var(--pri-l); border-color: #b9cdf3; }
+.ld-cmp-leg.ld-pick { gap: 6px 14px; }
+.ld-cmp-leg.ld-pick label { display: inline-flex; align-items: center; gap: 7px; cursor: pointer; font-weight: 600; padding: 4px 10px 4px 6px; border-radius: 999px; border: 1px solid var(--line); background: #fff; }
+.ld-cmp-leg.ld-pick label:hover { background: var(--pri-l); border-color: #b9cdf3; }
+.ld-cmp-leg.ld-pick input { width: 17px; height: 17px; accent-color: var(--pri); margin: 0; cursor: pointer; }
+.ld-cmp-leg.ld-pick input:not(:checked) + i { opacity: .3; }   /* bỏ tích thì chấm màu mờ đi cho dễ thấy */
+@media (max-width: 860px) {
+  .ld-dk { font-size: 15px; padding: 8px; }        /* ngón tay bấm cho dễ trúng */
+  .ld-cmp-leg.ld-pick label { font-size: 14px; padding: 6px 12px 6px 8px; }
+}

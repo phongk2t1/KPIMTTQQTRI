@@ -1795,16 +1795,44 @@
     return '<svg class="ld-line-chart" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="KPI theo các kỳ"><g class="gr">' + grid + '</g>' + (first !== last ? '<path class="ar" d="' + path + ' L' + x(last) + ' ' + y(lo) + ' L' + x(first) + ' ' + y(lo) + ' Z"/>' : '') + '<path class="ln" d="' + path + '"/>' + dots + '</svg>';
   }
   var LD_COL = ['#2b7de9', '#22a652', '#f5a524', '#e5383b', '#7c3aed', '#06b6d4', '#94a3b8'];
-  function ldDonut(tasks) {
-    var by = {}, keys = [];
+  /* ---------- Hồ sơ cán bộ: những lựa chọn người xem bấm ngay trên trang ----------
+   * Chỉ nằm trong trình duyệt, không gửi gì lên máy chủ và không ghi vào phiếu.
+   *   who  : đang xem hồ sơ của ai (đổi người thì bỏ hết lựa chọn cũ)
+   *   type : loại công việc đã bấm ở biểu đồ tròn, dùng để lọc bảng việc gần đây; '' là xem tất cả
+   *   s1, s2: các đường đang bật ở hai biểu đồ xu hướng (mặc định bật hết) */
+  var LDPF = { who: '', type: '', s1: null, s2: null };
+  /** Gom công việc theo loại sản phẩm, gộp phần đuôi vào "Loại khác" đúng như biểu đồ tròn đang vẽ. */
+  function ldTypeBuckets(tasks) {
+    var by = {}, keys = [], map = {};
     tasks.forEach(function (t) { var k = t.type || 'Khác'; if (!(k in by)) { by[k] = 0; keys.push(k); } by[k]++; });
-    if (!tasks.length) return '<div class="muted">Kỳ này chưa có công việc nào.</div>';
     keys.sort(function (a, b) { return by[b] - by[a]; });
-    if (keys.length > 6) { var rest = keys.slice(5).reduce(function (s, k) { return s + by[k]; }, 0); keys = keys.slice(0, 5); by['Loại khác'] = rest; keys.push('Loại khác'); }
+    keys.forEach(function (k) { map[k] = k; });
+    if (keys.length > 6) {
+      var rest = keys.slice(5), n = rest.reduce(function (x, k) { return x + by[k]; }, 0);
+      rest.forEach(function (k) { map[k] = 'Loại khác'; delete by[k]; });
+      keys = keys.slice(0, 5); by['Loại khác'] = n; keys.push('Loại khác');
+    }
+    return { keys: keys, by: by, map: map };
+  }
+  function ldDonut(tasks, sel) {
+    if (!tasks.length) return '<div class="muted">Kỳ này chưa có công việc nào.</div>';
+    var b = ldTypeBuckets(tasks), keys = b.keys, by = b.by;
     var C = 2 * Math.PI * 42, off = 0, arcs = '';
-    keys.forEach(function (k, i) { var len = by[k] / tasks.length * C; arcs += '<circle cx="60" cy="60" r="42" fill="none" stroke="' + LD_COL[i % LD_COL.length] + '" stroke-width="22" stroke-dasharray="' + len + ' ' + (C - len) + '" stroke-dashoffset="' + (-off) + '"/>'; off += len; });
+    keys.forEach(function (k, i) {
+      var len = by[k] / tasks.length * C, on = sel === k;
+      arcs += '<circle class="sl' + (sel && !on ? ' mo' : '') + '" cx="60" cy="60" r="42" fill="none" stroke="' + LD_COL[i % LD_COL.length] +
+        '" stroke-width="' + (on ? 26 : 22) + '" stroke-dasharray="' + len + ' ' + (C - len) + '" stroke-dashoffset="' + (-off) +
+        '" data-act="ldPfType" data-k="' + h(k) + '"><title>' + h(k) + ': ' + by[k] + ' việc – bấm để lọc danh sách</title></circle>';
+      off += len;
+    });
+    // Bấm vào một loại thì bảng "Hồ sơ / công việc gần đây" chỉ còn việc thuộc loại đó; bấm lại để xem tất cả.
     return '<div class="ld-donut"><svg viewBox="0 0 120 120" role="img" aria-label="Loại công việc"><g transform="rotate(-90 60 60)">' + arcs + '</g><text class="n" x="60" y="60" text-anchor="middle">' + tasks.length + '</text><text class="t" x="60" y="74" text-anchor="middle">công việc</text></svg>' +
-      '<ul>' + keys.map(function (k, i) { return '<li><i style="background:' + LD_COL[i % LD_COL.length] + '"></i>' + h(k) + ' (' + Math.round(by[k] / tasks.length * 100) + '%)</li>'; }).join('') + '</ul></div>';
+      '<ul>' + keys.map(function (k, i) {
+        return '<li><button type="button" class="ld-dk' + (sel === k ? ' on' : '') + '" data-act="ldPfType" data-k="' + h(k) + '" aria-pressed="' + (sel === k) + '">' +
+          '<i style="background:' + LD_COL[i % LD_COL.length] + '"></i>' + h(k) + ' (' + Math.round(by[k] / tasks.length * 100) + '%)</button></li>';
+      }).join('') + '</ul>' +
+      (sel ? '<p class="ld-dk-note">Đang lọc danh sách việc theo <b>' + h(sel) + '</b>. <button type="button" class="ld-dk-clr" data-act="ldPfType" data-k="">Xem tất cả</button></p>' : '<p class="ld-dk-note muted">Bấm vào một loại để lọc danh sách việc bên dưới.</p>') +
+      '</div>';
   }
   /* ---------- Trang 5: Tải công việc trong ngày (6 dải màu) ----------
    * Cán bộ kê giờ dự kiến từ đầu ngày; lãnh đạo mở trang này là thấy ngay ai đang quá tải và Ban/Văn phòng nào đang quá tải.
@@ -1986,9 +2014,39 @@
       { name: 'G – điểm chuẩn', color: '#0b2a6f', values: ab.map(function (x) { return x.G || 0; }) },
       { name: 'P – điểm thực đạt', color: '#f59e0b', values: ab.map(function (x) { return x.P || 0; }) }
     ];
+    if (!LDPF.s1 || LDPF.s1.length !== s1.length) LDPF.s1 = s1.map(function () { return 1; });
+    if (!LDPF.s2 || LDPF.s2.length !== s2.length) LDPF.s2 = s2.map(function () { return 1; });
     return '<div class="ld-trend2">' +
-      '<div><h4>Hệ số a, b, c và KPI (%)</h4>' + ldLegend(s1) + ldLines(labels, s1, { unit: '%', label: 'Xu hướng hệ số và KPI' }) + '</div>' +
-      '<div><h4>Điểm chuẩn G và điểm thực đạt P</h4>' + ldLegend(s2) + ldLines(labels, s2, { unit: ' điểm', dec: 2, step: 1, min0: true, label: 'Xu hướng điểm G và P' }) + '</div></div>';
+      '<div><h4>Hệ số a, b, c và KPI (%)</h4><div id="pfS1">' + ldSeriesBox(labels, s1, LDPF.s1, 's1', { unit: '%', label: 'Xu hướng hệ số và KPI' }) + '</div></div>' +
+      '<div><h4>Điểm chuẩn G và điểm thực đạt P</h4><div id="pfS2">' + ldSeriesBox(labels, s2, LDPF.s2, 's2', { unit: ' điểm', dec: 2, step: 1, min0: true, label: 'Xu hướng điểm G và P' }) + '</div></div></div>';
+  }
+  /** Chú giải có ô tích: ô nào tích thì đường đó hiện trên biểu đồ. Mặc định tích hết.
+   *  Bỏ tích hết thì không còn gì để vẽ, nên báo một dòng thay vì để khung trống. */
+  function ldSeriesBox(labels, series, on, grp, o) {
+    var leg = '<div class="ld-cmp-leg ld-pick">' + series.map(function (x, i) {
+      return '<label><input type="checkbox" data-pfser="' + grp + '" data-i="' + i + '"' + (on[i] ? ' checked' : '') + '><i style="background:' + x.color + '"></i>' + h(x.name) + '</label>';
+    }).join('') + '</div>';
+    var show = series.filter(function (x, i) { return on[i]; });
+    return leg + (show.length ? ldLines(labels, show, o) : '<div class="muted">Chưa chọn đường nào để vẽ. Hãy tích ít nhất một ô ở trên.</div>');
+  }
+  /** Bảng "Hồ sơ / công việc gần đây".
+   *  Chưa lọc thì hiện 8 việc mới nhất; đã bấm một loại ở biểu đồ tròn thì hiện HẾT việc thuộc loại đó. */
+  function ldProfTasksHtml(pf, evHash) {
+    var T = pf.tasks || [], o = pf.owner, sel = LDPF.type;
+    if (!T.length) return '<div class="muted">Kỳ này cán bộ chưa kê khai công việc nào.</div>';
+    var map = ldTypeBuckets(T).map;
+    var list = sel ? T.filter(function (t) { return map[t.type || 'Khác'] === sel; }) : T;
+    list = list.slice().sort(function (x, y) { return (y.date || y.wd || y.dn || y.dl || '').localeCompare(x.date || x.wd || x.dn || x.dl || ''); });
+    var shown = sel ? list : list.slice(0, 8);
+    var stOf = function (t) { return t.lk ? ['Đã chấm', 'ld-green', '✓'] : pf.status === 'yeu_cau_sua' ? ['Cần bổ sung', 'ld-red', '!'] : pf.status === 'cho_duyet' || pf.status === 'da_chot' ? ['Chờ duyệt', 'ld-amber', '◷'] : ['Đang soạn', 'ld-gray', '…']; };
+    if (!shown.length) return '<div class="muted">Kỳ này không có công việc nào thuộc loại <b>' + h(sel) + '</b>. <button type="button" class="ld-dk-clr" data-act="ldPfType" data-k="">Xem tất cả</button></div>';
+    var head = sel ? '<p class="muted small" style="margin:0 0 8px">Đang lọc theo loại <b>' + h(sel) + '</b>: ' + shown.length + ' việc. <button type="button" class="ld-dk-clr" data-act="ldPfType" data-k="">Xem tất cả</button></p>' : '';
+    return head + '<div class="tbl-wrap"><table class="ld-tbl"><thead><tr><th>TT</th><th>Nội dung công việc</th><th>Ngày</th><th>Trạng thái</th></tr></thead><tbody>' + shown.map(function (t, i) {
+      var st = stOf(t);
+      return '<tr class="click" data-act="ldGo" data-go="' + evHash + '" title="Mở phiếu đánh giá"><td class="c">' + (i + 1) + '</td><td>' + h(t.name || t.type) + (t.by ? '<div class="muted small">Giao bởi ' + h(t.by) + '</div>' : '') + '</td><td class="c">' + (fdate(t.wd || t.dn || t.dl || t.date) || '–') + '</td><td class="c"><span class="ld-chip ' + st[1] + '"><em>' + st[2] + '</em> ' + st[0] + '</span></td></tr>';
+    }).join('') + '</tbody></table></div>' +
+      (!sel && T.length > shown.length ? '<p class="muted small" style="margin:8px 0 0">Hiện ' + shown.length + '/' + T.length + ' việc gần nhất. Bấm một loại ở biểu đồ tròn để xem đủ theo loại.</p>' : '') +
+      '<p style="margin:10px 0 0" class="no-print"><a href="' + evHash + '">Mở phiếu đánh giá của ' + h(o.fullName) + ' ›</a></p>';
   }
   function ldProfileHtml(d, pf, selfOnly) {
     // selfOnly = trang "Hồ sơ của tôi" của cán bộ: cùng cách trình bày, nhưng chỉ hồ sơ của chính mình, không có ô chọn cán bộ
@@ -2002,6 +2060,10 @@
       return '<div class="ld-crumb"><span class="hm">⌂</span><a href="#/ldtong">Dashboard lãnh đạo</a><i>›</i><a href="#/ldcanbo">Hồ sơ cán bộ</a>' + (name ? '<i>›</i><b>' + h(name) + '</b>' : '') + '<span class="sp"></span>' + pick + '<span class="ky">Kỳ theo dõi: <b>' + h(d.period.name) + '</b></span></div>';
     };
     if (!pf) return '<div class="ld">' + head + crumb('') + '<div class="card">Chọn một cán bộ ở ô <b>Cán bộ</b> phía trên, hoặc bấm tên cán bộ ở trang <a href="#/ldcanbo">Khối lượng theo cán bộ</a>.</div></div>';
+    // Đổi cán bộ hoặc đổi kỳ thì bỏ bộ lọc loại việc và bật lại đủ các đường biểu đồ.
+    var khoa = String(pf.owner.id) + '|' + String(pf.period.id);
+    if (LDPF.who !== khoa) { LDPF.who = khoa; LDPF.type = ''; LDPF.s1 = null; LDPF.s2 = null; }
+    LDPF.pf = pf; LDPF.evHash = evHash;
     var o = pf.owner, cur = pf.trend[pf.trend.length - 1] || { p2: {} }, p2 = cur.p2, G = p2.G || 0, has2 = G > 0, a = has2 ? p2.GH / G : null, b = has2 ? p2.GHQ / G : null, c = has2 ? p2.GHT / G : null, kpi = ldKpi(p2), pre = pf.trend.length > 1 ? ldKpi(pf.trend[pf.trend.length - 2].p2) : null;
     var lab = function (v) { return v == null ? 'Chưa chấm' : v >= 1 ? 'Tốt' : v >= 0.9 ? 'Đạt' : 'Cần cố gắng'; }, f2 = function (v) { return v == null ? '–' : Number(v).toLocaleString('vi-VN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); };
     var idx = [['G', 'g', has2 ? f2(G) : '–', 'Điểm chuẩn'], ['P', 'p', has2 ? f2(p2.P) : '–', 'Thực đạt'], ['a', 'a', f2(a), lab(a)], ['b', 'b', f2(b), lab(b)], ['c', 'c', f2(c), lab(c)], ['KPI', 'k', ldPc(kpi), kpi == null ? 'Chưa chấm' : kpi >= 1 ? 'Hoàn thành tốt' : kpi >= 0.9 ? 'Hoàn thành' : 'Cần cố gắng']]
@@ -2016,12 +2078,7 @@
     var errs = rtRows.concat([['Chậm tiến độ (quá hạn hoàn thành)', late, 'việc'], ['Thiếu minh chứng', noEv, 'việc'], ['Bị yêu cầu sửa, đánh giá lại', pf.redo, 'lần'], ['Phản hồi không tán thành kết quả', fbs, 'lần']]).map(function (x) {
       return '<button type="button" class="ld-err' + (x[1] ? '' : ' ok') + '" data-act="ldGo" data-go="' + evHash + '" title="Mở phiếu để xem chi tiết"><span>' + x[0] + '</span><b>' + (x[1] ? x[1] + ' ' + x[2] : 'Không') + '</b></button>';
     }).join('');
-    var stOf = function (t) { return t.lk ? ['Đã chấm', 'ld-green', '✓'] : pf.status === 'yeu_cau_sua' ? ['Cần bổ sung', 'ld-red', '!'] : pf.status === 'cho_duyet' || pf.status === 'da_chot' ? ['Chờ duyệt', 'ld-amber', '◷'] : ['Đang soạn', 'ld-gray', '…']; };
-    var recent = T.slice().sort(function (x, y) { return (y.date || y.wd || y.dn || y.dl || '').localeCompare(x.date || x.wd || x.dn || x.dl || ''); }).slice(0, 8);
-    var tbl = !T.length ? '<div class="muted">Kỳ này cán bộ chưa kê khai công việc nào.</div>' : '<div class="tbl-wrap"><table class="ld-tbl"><thead><tr><th>TT</th><th>Nội dung công việc</th><th>Ngày</th><th>Trạng thái</th></tr></thead><tbody>' + recent.map(function (t, i) {
-      var s = stOf(t);
-      return '<tr class="click" data-act="ldGo" data-go="' + evHash + '" title="Mở phiếu đánh giá"><td class="c">' + (i + 1) + '</td><td>' + h(t.name || t.type) + (t.by ? '<div class="muted small">Giao bởi ' + h(t.by) + '</div>' : '') + '</td><td class="c">' + (fdate(t.wd || t.dn || t.dl || t.date) || '–') + '</td><td class="c"><span class="ld-chip ' + s[1] + '"><em>' + s[2] + '</em> ' + s[0] + '</span></td></tr>';
-    }).join('') + '</tbody></table></div>' + (T.length > recent.length ? '<p class="muted small" style="margin:8px 0 0">Hiện ' + recent.length + '/' + T.length + ' việc gần nhất. </p>' : '') + '<p style="margin:10px 0 0" class="no-print"><a href="' + evHash + '">Mở phiếu đánh giá của ' + h(o.fullName) + ' ›</a></p>';
+    var tbl = '<div id="pfTasks">' + ldProfTasksHtml(pf, evHash) + '</div>';
     var good = [], need = [];
     if (withDl && !late) good.push('Hoàn thành đúng hạn ' + withDl + '/' + withDl + ' việc có hạn');
     if (qv != null && qv >= 1) good.push('Chất lượng sản phẩm đạt yêu cầu trở lên');
@@ -2047,9 +2104,9 @@
       '<div class="ld-grid g3a">' + ldPanel('people', 'THÔNG TIN CÁN BỘ', '<div class="ld-who"><div class="av">' + h(ini) + '</div><div><h3>' + h(o.fullName) + '</h3><p>' + ldIc('bank') + h(unitName(o.unitId)) + '</p><p>' + ldIc('people') + h(o.title || LEVEL[o.level]) + '</p><p class="muted small">Người phụ trách đánh giá: ' + h(pf.managerName || 'chưa khai') + ' · ' + badge(pf.status) + '</p></div></div>') +
       ldPanel('target', 'CHỈ SỐ ĐÁNH GIÁ (' + h(pf.period.name.toUpperCase()) + ')', '<div class="ld-idxs">' + idx + '</div>', '', '<span class="ld-when">KPI: <b>' + ldPc(kpi) + '</b></span>') + '</div>' +
       '<div class="ld-grid g0">' + ldPanel('chart', 'TỔNG GIỜ VÀ TỔNG SỐ VIỆC TRONG THÁNG', mcols, '', '<span class="ld-when">' + ldChip(curSt) + '</span>') + '</div>' +
-      '<div class="ld-grid g0">' + ldPanel('chart', 'XU HƯỚNG CÁC CHỈ SỐ QUA CÁC KỲ', ldProfTrends(pf)) + '</div>' +
+      '<div class="ld-grid g0">' + ldPanel('chart', 'XU HƯỚNG CÁC CHỈ SỐ QUA CÁC KỲ', '<div id="pfTrends">' + ldProfTrends(pf) + '</div>') + '</div>' +
       '<div class="ld-grid g0">' + ldPanel('warn', 'BẢNG LỖI SAI SÓT – ' + h(pf.period.name.toUpperCase()), ldErrTableHtml(pf), '', '<span class="ld-when">' + ldErrRows(pf).reduce(function (s, r) { return s + r.items.length; }, 0) + ' lượt ghi nhận</span>') + '</div>' +
-      '<div class="ld-grid g3">' + ldPanel('chart', 'KẾT QUẢ THEO THỜI GIAN', ldLine(pf.trend) + '<p class="muted small" style="margin:4px 0 0">KPI (%) của các kỳ gần nhất, tính trên các việc đã được chấm.</p>') + ldPanel('pie', 'LOẠI CÔNG VIỆC', ldDonut(T)) + ldPanel('warn', 'LỖI THƯỜNG GẶP', errs) +
+      '<div class="ld-grid g3">' + ldPanel('chart', 'KẾT QUẢ THEO THỜI GIAN', ldLine(pf.trend) + '<p class="muted small" style="margin:4px 0 0">KPI (%) của các kỳ gần nhất, tính trên các việc đã được chấm.</p>') + ldPanel('pie', 'LOẠI CÔNG VIỆC', '<div id="pfDonut">' + ldDonut(T, LDPF.type) + '</div>') + ldPanel('warn', 'LỖI THƯỜNG GẶP', errs) +
       ldPanel('doc', 'HỒ SƠ / CÔNG VIỆC GẦN ĐÂY', tbl) + ldPanel('cup', 'ĐIỂM MẠNH & CẦN HỖ TRỢ', '<div class="ld-sw good"><b>★ Điểm mạnh</b>' + li(good, 'Chưa đủ số liệu để ghi nhận') + '</div><div class="ld-sw need"><b>✚ Cần hỗ trợ</b>' + li(need, 'Chưa ghi nhận điểm nào cần hỗ trợ') + '</div>') +
       ldPanel('target', 'NHẬN ĐỊNH NHANH', '<div class="ld-quick">' + ldIc('chart') + '<p>' + quick + '</p></div>') + '</div></div>';
   }
@@ -2292,6 +2349,17 @@
   ACT.ldUnit = function (el) { LD.unit = el.dataset.u; LD.st = ''; location.hash = '#/ldcanbo'; };
   ACT.ldWho = function (el) { location.hash = '#/ldhoso/' + encodeURIComponent(el.dataset.u); };
   /** Thẻ, ô trông như nút: bấm là tới đúng nơi xem chi tiết. */
+  /** Bấm một loại ở biểu đồ tròn của hồ sơ cán bộ: lọc bảng việc gần đây theo loại đó, bấm lại thì bỏ lọc.
+   *  Chỉ vẽ lại hai ô liên quan, không gọi lại máy chủ. */
+  ACT.ldPfType = function (el) {
+    var k = el.dataset.k || '';
+    LDPF.type = (LDPF.type === k) ? '' : k;
+    var pf = LDPF.pf; if (!pf) return;
+    var dn = document.getElementById('pfDonut'), tb = document.getElementById('pfTasks');
+    if (dn) dn.innerHTML = ldDonut(pf.tasks || [], LDPF.type);
+    if (tb) tb.innerHTML = ldProfTasksHtml(pf, LDPF.evHash);
+    if (tb && LDPF.type) tb.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  };
   ACT.ldGo = function (el) {
     var go = el.dataset.go || '';
     if (go.charAt(0) === '#') { location.hash = go; return; }
@@ -4141,6 +4209,15 @@
     }
   });
 
+  /* Ô tích bật tắt từng đường của hai biểu đồ xu hướng trong hồ sơ cán bộ.
+     Dùng sự kiện change riêng vì bộ xử lý click chung có preventDefault, sẽ chặn mất ô tích. */
+  document.addEventListener('change', function (ev) {
+    var el = ev.target, g = el && el.dataset && el.dataset.pfser;
+    if (!g || !LDPF[g] || !LDPF.pf) return;
+    LDPF[g][+el.dataset.i] = el.checked ? 1 : 0;
+    var box = document.getElementById('pfTrends');
+    if (box) box.innerHTML = ldProfTrends(LDPF.pf);
+  });
   document.addEventListener('click', function (ev) {
     var el = ev.target.closest('[data-act]');
     if (!el || el.disabled) return;

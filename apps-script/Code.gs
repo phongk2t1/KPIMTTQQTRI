@@ -22,26 +22,33 @@ function getSpreadsheet_() {
  * nên giữ lại trong CacheService của chính dự án (chỉ máy chủ đọc được, không gửi ra ngoài) để lượt sau khỏi đọc lại.
  *
  * Cách bảo đảm không bao giờ dùng số liệu cũ:
- *  - Mỗi khoá đệm mang theo "số phiên bản dữ liệu" (KPI_DATA_VER trong Script Properties).
- *  - Bất cứ thao tác ghi nào (thêm, sửa, xoá dòng của các bảng KPI) đều tăng số này, nên toàn bộ đệm cũ hết hiệu lực ngay.
+ *  - Mỗi khoá đệm mang theo "số phiên bản" của ĐÚNG BẢNG đó (KPI_DATA_VER trong Script Properties giữ cả
+ *    danh sách, dạng { Tasks: 7, Users: 2, ... }).
+ *  - Mỗi thao tác ghi (thêm, sửa, xoá dòng) chỉ tăng số phiên bản của bảng vừa ghi, nên đệm của bảng đó hết
+ *    hiệu lực ngay, còn đệm các bảng khác vẫn dùng được. Nhờ vậy một người lưu phiếu không làm chậm cả cơ quan.
  *  - Đệm cũng tự hết hạn sau KPI_CACHE_SEC giây, phòng khi có người sửa thẳng trên Google Sheet
  *    (lúc đó máy chủ không biết; muốn thấy ngay thì chạy tay hàm xoaBoNhoDem()).
- *  - Chỉ đệm bảng mà mọi ô đều là chuỗi (các trang tính của phần mềm đều định dạng văn bản '@'),
+ *  - Chỉ đệm bảng mà mọi ô đều là chuỗi, số hoặc đúng/sai; gặp ô kiểu Ngày (Date) thì bỏ qua bảng đó,
  *    để dữ liệu lấy từ đệm giống hệt dữ liệu đọc thẳng từ trang tính. */
 var KPI_CACHE_SEC = 600;       // 10 phút
 var KPI_CACHE_CHUNK = 80000;   // đã nén rồi mã hoá base64 nên toàn ký tự ASCII; CacheService cho tối đa 100 KB mỗi khoá
 var KPI_CACHE_MAX_CHUNKS = 60; // quá cỡ này (khoảng 4,8 MB sau nén) thì thôi không đệm
 
-function kpiDataVer_() {
-  var p = PropertiesService.getScriptProperties(), v = p.getProperty('KPI_DATA_VER');
-  if (!v) { v = '1'; p.setProperty('KPI_DATA_VER', v); }
-  return v;
+/** Số phiên bản của TỪNG bảng, dạng { Tasks: 7, Users: 2, ... }. Nhờ tách theo bảng mà khi một cán bộ
+ *  lưu phiếu thì chỉ đệm của bảng vừa ghi hết hiệu lực, còn danh sách cán bộ, đơn vị, kỳ, cấu hình,
+ *  danh mục... vẫn dùng lại được, nên lượt sau vẫn nhanh. */
+function kpiVers_() {
+  var v = PropertiesService.getScriptProperties().getProperty('KPI_DATA_VER');
+  if (!v) return {};
+  try { var o = JSON.parse(v); return (o && typeof o === 'object') ? o : {}; } catch (e) { return {}; }
 }
-/** Tăng số phiên bản dữ liệu: mọi mục đệm cũ lập tức hết hiệu lực. */
-function kpiBumpVer_() {
-  var p = PropertiesService.getScriptProperties(), v = String(Number(p.getProperty('KPI_DATA_VER') || 1) + 1);
-  p.setProperty('KPI_DATA_VER', v);
-  return v;
+/** Tăng số phiên bản của những bảng vừa bị ghi; không truyền gì thì tăng tất cả (coi như xoá sạch đệm). */
+function kpiBumpVers_(tables) {
+  var p = PropertiesService.getScriptProperties(), o = kpiVers_();
+  var list = (tables && tables.length) ? tables : Object.keys(KPI_TABLES);
+  list.forEach(function (t) { o[t] = (Number(o[t]) || 0) + 1; });
+  p.setProperty('KPI_DATA_VER', JSON.stringify(o));
+  return o;
 }
 
 /** Chạy tay trong trình soạn thảo: đo xem đọc mỗi trang tính mất bao lâu và có đệm được không.
@@ -68,8 +75,8 @@ function doTocDoDocBang() {
  *  Chỉ đọc, không sửa dữ liệu. Xem kết quả ở "Nhật ký thực thi". */
 function doBoNhoDem() {
   var ss = getSpreadsheet_();
-  kpiBumpVer_(); // bắt đầu với đệm trống cho sạch
-  var ver = kpiDataVer_(), tong1 = 0, tong2 = 0;
+  kpiBumpVers_(); // bắt đầu với đệm trống cho sạch
+  var ver = kpiVers_(), tong1 = 0, tong2 = 0;
   Logger.log('Bảng | lần đầu: đọc trang tính + cất đệm (ms) | lần sau: lấy từ đệm (ms) | số dòng');
   ['Units', 'Users', 'Periods', 'Config', 'Catalog', 'Evaluations', 'Reviews', 'Tasks', 'Library'].forEach(function (t) {
     var t0 = Date.now(); makeSheetStore_(ss, makeTableCache_(ver)).all(t); var m1 = Date.now() - t0;
@@ -81,11 +88,11 @@ function doBoNhoDem() {
 }
 
 /** Chạy tay khi đã sửa thẳng trên Google Sheet và muốn phần mềm thấy ngay. */
-function xoaBoNhoDem() { Logger.log('Đã xoá bộ nhớ đệm, số phiên bản dữ liệu mới: ' + kpiBumpVer_()); }
+function xoaBoNhoDem() { Logger.log('Đã xoá bộ nhớ đệm: ' + JSON.stringify(kpiBumpVers_())); }
 
-function makeTableCache_(ver) {
+function makeTableCache_(vers) {
   var c = CacheService.getScriptCache();
-  function key(t, i) { return 'kpi|' + ver + '|' + t + '|' + i; }
+  function key(t, i) { return 'kpi|' + t + '|' + (Number(vers[t]) || 0) + '|' + i; }
   return {
     get: function (t) {
       var n = Number(c.get(key(t, 'n')) || 0);
@@ -119,9 +126,9 @@ function makeTableCache_(ver) {
 
 /** Kho dữ liệu trên Google Sheet: mỗi bảng là một trang tính, dòng 1 là tiêu đề cột tiếng Việt (KPI_LABELS). */
 function makeSheetStore_(ss, tc) {
-  var cache = {}, metas = {}, found = {}, bumped = false, info = { trung: [], truot: [], cat: [], khongDem: [] };
-  /** Đánh dấu đã ghi: tăng ngay số phiên bản để không ai đọc trúng đệm cũ. */
-  function dirty() { if (!bumped) { bumped = true; kpiBumpVer_(); } }
+  var cache = {}, metas = {}, found = {}, written = {}, info = { trung: [], truot: [], cat: [], khongDem: [] };
+  /** Đánh dấu đã ghi vào bảng t: tăng ngay số phiên bản của riêng bảng đó để không ai đọc trúng đệm cũ. */
+  function dirty(t) { if (!written[t]) { written[t] = 1; kpiBumpVers_([t]); } }
   /* Chỉ đệm khi mọi ô là kiểu JSON giữ nguyên được (chuỗi, số, đúng/sai).
    * Ô kiểu Ngày (Date) qua JSON sẽ thành chuỗi, khác với khi đọc thẳng trang tính, nên gặp là không đệm bảng đó. */
   function cacheSafe(v) {
@@ -164,32 +171,32 @@ function makeSheetStore_(ss, tc) {
   }
   return {
     /** Gọi sau khi xử lý xong một yêu cầu có ghi: chốt lại số phiên bản để đệm không giữ trạng thái ghi dở. */
-    flush: function () { if (bumped) kpiBumpVer_(); },
+    flush: function () { var ts = Object.keys(written); if (ts.length) kpiBumpVers_(ts); },
     /** Chẩn đoán: bảng nào lấy được từ đệm, bảng nào phải đọc trang tính, kèm số mili giây. */
     cacheInfo: function () { return info; },
     all: function (t) { return load(t).rows.filter(function (r) { return String(r.id) !== ''; }); },
     insert: function (t, row) {
-      var T = load(t); dirty();
+      var T = load(t); dirty(t);
       T.sh.getRange(T.rows.length + 2, 1, 1, T.head.length).setNumberFormat('@').setValues([toRow(T, row)]);
       var o = {};
       T.head.forEach(function (h) { if (h) o[h] = row[h] === undefined ? '' : row[h]; });
       T.rows.push(o);
     },
     update: function (t, id, patch) {
-      var T = load(t), i = indexOf(T, id); dirty();
+      var T = load(t), i = indexOf(T, id); dirty(t);
       if (i < 0) throw new Error('Không tìm thấy bản ghi ' + id + ' trong ' + t);
       Object.keys(patch).forEach(function (k) { T.rows[i][k] = patch[k]; });
       T.sh.getRange(i + 2, 1, 1, T.head.length).setNumberFormat('@').setValues([toRow(T, T.rows[i])]);
     },
     remove: function (t, id) {
-      var T = load(t), i = indexOf(T, id); dirty();
+      var T = load(t), i = indexOf(T, id); dirty(t);
       if (i < 0) return;
       T.sh.deleteRow(i + 2);
       T.rows.splice(i, 1);
     },
     insertMany: function (t, rows) { // thêm nhiều dòng trong một lần ghi
       if (!rows.length) return;
-      var T = load(t); dirty();
+      var T = load(t); dirty(t);
       T.sh.getRange(T.rows.length + 2, 1, rows.length, T.head.length).setNumberFormat('@').setValues(rows.map(function (r) { return toRow(T, r); }));
       rows.forEach(function (row) {
         var o = {};
@@ -198,7 +205,7 @@ function makeSheetStore_(ss, tc) {
       });
     },
     updateMany: function (t, list) { // sửa nhiều dòng, gom các dòng liền nhau thành một lần ghi
-      var T = load(t), nums = []; dirty();
+      var T = load(t), nums = []; dirty(t);
       list.forEach(function (x) {
         var i = indexOf(T, x.id);
         if (i < 0) return;
@@ -226,7 +233,7 @@ function makeSheetStore_(ss, tc) {
       return out;
     },
     replaceGroup: function (t, field, value, rows) {
-      var G = meta(t), old = locate(G, t, field, value), targets = []; dirty();
+      var G = meta(t), old = locate(G, t, field, value), targets = []; dirty(t);
       for (var i = 0; i < rows.length; i++) targets.push(i < old.length ? old[i] : ++G.last); // ghi đè dòng cũ, thừa thì nối cuối
       var k = 0;
       runs(targets).forEach(function (r) {
@@ -387,7 +394,7 @@ function doPost(e) {
     env.modelInfo = function (id) { return KPI_modelInfo_(ss, id); }; // KPI lãnh đạo › Giải thích công cụ
     env.linkSync = function (o) { return KPI_linkSync_(ss, o); }; // Quản trị › Cập nhật KPI từ link (tự giữ khoá ghi trong lúc ghi)
     var t1 = Date.now();
-    store = makeSheetStore_(ss, makeTableCache_(kpiDataVer_())); // đọc qua bộ nhớ đệm, tự hết hiệu lực mỗi khi có ghi
+    store = makeSheetStore_(ss, makeTableCache_(kpiVers_())); // đọc qua bộ nhớ đệm, tự hết hiệu lực mỗi khi có ghi
     tMark.soPhienBan = Date.now() - t1;
     var core = KPI_createCore(store, env), t2 = Date.now();
     var res = core.handle(req);

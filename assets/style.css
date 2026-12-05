@@ -1,11 +1,11 @@
 :root {
-  --pri: #2563eb; --pri-d: #1d4ed8; --pri-dd: #0b1b3f; --pri-l: #eaf1ff; --acc: #22d3ee; --vio: #7c3aed;
-  --bg: #f2f6fc; --card: #fff; --line: #dde6f3; --text: #0f1b33; --muted: #63718a;
+  --pri: #1559d6; --pri-d: #0a3d91; --pri-dd: #06265e; --pri-l: #e8f0ff; --acc: #22d3ee; --vio: #7c3aed;
+  --bg: #f4f6fb; --card: #fff; --line: #e3e8f2; --text: #0f1b33; --muted: #5b6782;
   --green: #0f9f6e; --blue: #2563eb; --amber: #b7791f; --gray: #94a3b8; --red: #dc2626;
   --c-done: #10b981; --c-wait: #3b82f6; --c-draft: #f59e0b; --c-none: #cbd5e1;
-  --grad: linear-gradient(135deg, #2563eb 0%, #06b6d4 100%);
-  --shadow: 0 1px 2px rgba(15, 27, 51, .04), 0 8px 24px rgba(37, 99, 235, .07);
-  --radius: 16px;
+  --grad: linear-gradient(135deg, #0a3d91 0%, #1a56c9 100%);
+  --shadow: 0 1px 2px rgba(15, 27, 51, .06), 0 8px 24px rgba(15, 27, 51, .06);
+  --radius: 16px; --radius-lg: 20px;
 }
 * { box-sizing: border-box; }
 html, body { margin: 0; }
@@ -619,3 +619,99 @@ button.ld-state, button.ld-err { width: 100%; } button.ld-idx { text-align: cent
 .wto { margin-top: 4px; font-size: 12px; color: var(--muted); display: flex; align-items: center; gap: 4px; white-space: nowrap; }
 .wto input { flex: 1 1 auto; min-width: 0; margin: 0; }
 .clk-warn.nd { background: #eff6ff; border-color: #bfdbfe; color: #1e3a8a; }
+
+/* ======================================================================
+   LỚP GIAO DIỆN THEO MẪU "TRỢ LÝ VĂN BẢN"
+   Đặt ở cuối tệp để đè lên các quy tắc cũ mà không phải sửa rải rác.
+   Chỉ là trình bày: không đổi chữ nghĩa, không đổi luồng thao tác.
+   Giữ tốc độ: không thêm phông chữ, ảnh hay tệp nào; chỉ dùng gradient,
+   bo góc và bóng đổ - những thứ trình duyệt vẽ sẵn bằng GPU.
+   ====================================================================== */
+
+/* ----- Thẻ, nút, bảng: bo tròn hơn, viền nhạt hơn, bóng mềm hơn ----- */
+.card { border-radius: var(--radius-lg); }
+.btn { border-radius: 12px; }
+.btn.sm { border-radius: 10px; }
+.btn.primary { box-shadow: 0 6px 16px rgba(10, 61, 145, .26); }
+.btn.primary:hover { box-shadow: 0 8px 22px rgba(10, 61, 145, .34); }
+input[type=text], input[type=password], input[type=number], input[type=date], input[type=url], select, textarea { border-radius: 11px; }
+
+/* ----- Bảng điều hướng bên trái: cùng dải màu với mẫu ----- */
+.side {
+  background:
+    radial-gradient(420px 260px at 0% 0%, rgba(37, 99, 235, .35), transparent 65%),
+    linear-gradient(180deg, #06265e, #0a3d91 55%, #1559d6);
+}
+.side a.nav.on { background: rgba(255, 255, 255, .17); box-shadow: none; }
+
+/* ----- Thanh tab dưới đáy: chỉ hiện trên điện thoại ----- */
+.tabbar { display: none; }
+
+@media (max-width: 860px) {
+  /* Thanh tiêu đề thành dải gradient bo tròn hai góc dưới, giống trang Trợ lý văn bản.
+     Bỏ backdrop-filter của bản cũ: hiệu ứng làm mờ nền khiến máy yếu phải vẽ lại cả vùng
+     mỗi lần cuộn, đổi sang nền đặc thì cuộn mượt hơn hẳn. */
+  .top {
+    position: sticky; top: 0; z-index: 20; margin: 0 -12px 14px; padding: 14px 16px 16px;
+    background: linear-gradient(120deg, #06265e 0%, #0a3d91 55%, #1559d6 100%);
+    border: 0; border-radius: 0 0 24px 24px; color: #fff;
+    box-shadow: 0 8px 22px rgba(6, 38, 94, .22); backdrop-filter: none;
+    align-items: flex-start; flex-direction: column; gap: 10px;
+  }
+  .top h1 { color: #fff; font-size: 20px; font-weight: 700; }
+  .top .burger { display: none; }          /* đã có nút Menu ở thanh tab dưới đáy */
+  .top .period { width: 100%; gap: 0; flex-direction: column; align-items: stretch; }
+  .top .period .muted { color: rgba(255, 255, 255, .78) !important; margin-bottom: 4px; }
+  .top .period select {
+    width: 100%; height: 44px; border-radius: 14px; border-color: transparent;
+    background: rgba(255, 255, 255, .96); color: var(--pri-d); font-weight: 700;
+  }
+
+  /* Thẻ to bản, bo tròn hơn cho hợp ngón tay */
+  .card { border-radius: 18px; padding: 16px; margin-bottom: 14px; }
+  .main { padding-bottom: calc(96px + env(safe-area-inset-bottom)); }
+
+  /* Thanh tab cố định dưới đáy */
+  .tabbar {
+    display: flex; position: fixed; left: 0; right: 0; bottom: 0; z-index: 40;
+    gap: 2px; padding: 6px 6px calc(6px + env(safe-area-inset-bottom));
+    background: #fff; border-top: 1px solid var(--line);
+    border-radius: 22px 22px 0 0; box-shadow: 0 -10px 30px rgba(10, 61, 145, .16);
+  }
+  .tabbar .tab {
+    flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; justify-content: center;
+    gap: 3px; height: 58px; padding: 0 2px; border: 0; background: none; border-radius: 15px;
+    font: inherit; font-size: 11px; font-weight: 700; color: var(--muted);
+    text-decoration: none; cursor: pointer; -webkit-tap-highlight-color: transparent;
+  }
+  .tabbar .tab span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .tabbar .tab svg { width: 22px; height: 22px; fill: currentColor; }
+  .tabbar .tab.on { background: var(--pri-l); color: var(--pri-d); }
+  .tabbar .tab:active { transform: scale(.96); }
+
+  /* Menu trượt: bo góc phải cho khớp dáng chung */
+  .side { border-radius: 0 22px 22px 0; }
+
+  /* Trang KPI lãnh đạo và Lịch tải hiện trong khung iframe: hạ bớt chiều cao
+     để thanh tab dưới đáy không che mất phần cuối của khung. */
+  #view iframe { height: calc(100vh - 200px) !important; min-height: 420px !important; border-radius: 18px; }
+}
+
+/* Người dùng đặt máy ở chế độ hạn chế chuyển động thì bỏ mọi hiệu ứng */
+@media (prefers-reduced-motion: reduce) {
+  * { animation-duration: .001ms !important; transition-duration: .001ms !important; }
+}
+
+/* ----- Trang đăng nhập: cùng dải xanh với phần còn lại, bớt tím và xanh ngọc ----- */
+.login {
+  background:
+    radial-gradient(900px 500px at 15% 10%, rgba(37, 99, 235, .35), transparent 60%),
+    radial-gradient(800px 500px at 90% 90%, rgba(21, 89, 214, .35), transparent 60%),
+    linear-gradient(160deg, #06265e, #0a3d91 55%, #06265e);
+}
+.login-card { border-radius: 24px; box-shadow: 0 30px 80px rgba(3, 10, 40, .5), 0 0 0 6px rgba(21, 89, 214, .1); }
+@media (max-width: 860px) {
+  .login { padding: 18px 14px; }
+  .login-card { padding: 24px 18px; }
+  .login-card .btn.primary, .login-card input { height: 48px; }   /* đủ to cho ngón tay */
+}

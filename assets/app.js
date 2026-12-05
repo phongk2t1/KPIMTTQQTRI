@@ -165,6 +165,43 @@
     return items;
   }
   function sideOff() { try { return localStorage.getItem('kpi_side') === 'off'; } catch (e) { return false; } }
+
+  /* ---------- Thanh tab dưới màn hình điện thoại ----------
+   * Điện thoại không có chỗ cho menu dọc, nên bốn mục hay dùng nhất đưa xuống thanh tab cố định ở đáy
+   * (ngón tay cầm máy với tới được), mục còn lại gom vào nút "Menu" mở đúng bảng điều hướng cũ.
+   * Chỉ là lớp điều hướng khác cho cùng danh sách navItems(): không thêm quyền, không thêm trang. */
+  var TAB_IC = {
+    tongquan: '<path d="M4 13h7V4H4v9Zm0 7h7v-5H4v5Zm9 0h7v-9h-7v9Zm0-16v5h7V4h-7Z"/>',
+    pp2: '<path d="M8 3h8l4 4v14H4V3h4Zm0 2H6v14h12V8h-4V5H8Zm-1 7h10v2H7v-2Zm0 4h7v2H7v-2Z"/>',
+    pp2duyet: '<path d="M4 4h16v2H4V4Zm0 5h16v2H4V9Zm0 5h9v2H4v-2Zm13.5 6-3-3 1.4-1.4 1.6 1.6 3.6-3.6L22.5 14l-5 6Z"/>',
+    chamcho: '<path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20Zm0 2a8 8 0 1 1 0 16 8 8 0 0 1 0-16Zm1 3h-2v6l4.5 2.7 1-1.7-3.5-2V7Z"/>',
+    lichtai: '<path d="M7 2v2H5a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2h-2V2h-2v2H9V2H7Zm12 8v9H5v-9h14Z"/>',
+    hoso: '<path d="M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8Zm0 2c-4 0-8 2-8 4.5V21h16v-2.5C20 16 16 14 12 14Z"/>',
+    ldtong: '<path d="M4 20h16v2H4v-2Zm2-7h3v6H6v-6Zm5-5h3v11h-3V8Zm5-5h3v16h-3V3Z"/>',
+    giaoviec: '<path d="M3 3h18v4H3V3Zm0 6h8v12H3V9Zm10 0h8v5h-8V9Zm0 7h8v5h-8v-5Z"/>',
+    baocao: '<path d="M5 3h9l5 5v13H5V3Zm8 1.5V9h4.5L13 4.5ZM7 12h10v2H7v-2Zm0 4h10v2H7v-2Z"/>',
+    quantri: '<path d="M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8Zm9 4-2.1 1.3.4 2.4-2.2 1.1-1.7-1.8-2.4.5-.9 2.3h-2.2l-.9-2.3-2.4-.5-1.7 1.8-2.2-1.1.4-2.4L3 12l2.1-1.3-.4-2.4 2.2-1.1 1.7 1.8 2.4-.5.9-2.3h2.2l.9 2.3 2.4.5 1.7-1.8 2.2 1.1-.4 2.4L21 12Z"/>',
+    matkhau: '<path d="M12 2a5 5 0 0 0-5 5v3H5v12h14V10h-2V7a5 5 0 0 0-5-5Zm0 2a3 3 0 0 1 3 3v3H9V7a3 3 0 0 1 3-3Z"/>',
+    menu: '<path d="M3 6h18v2H3V6Zm0 5h18v2H3v-2Zm0 5h18v2H3v-2Z"/>'
+  };
+  var TAB_NAME = { pp2: 'Kê khai', pp2duyet: 'Chấm điểm', chamcho: 'Chờ chấm', lichtai: 'Lịch tải', tongquan: 'Tổng quan', hoso: 'Hồ sơ', ldtong: 'Lãnh đạo', giaoviec: 'Giao việc', baocao: 'Tổng hợp', quantri: 'Quản trị', matkhau: 'Mật khẩu' };
+  var TAB_ORDER = ['tongquan', 'pp2', 'pp2duyet', 'chamcho', 'lichtai', 'ldtong', 'hoso', 'giaoviec', 'baocao', 'quantri', 'matkhau'];
+  /** Bốn tab dưới đáy: lấy theo thứ tự ưu tiên trong số các mục người này được thấy, và luôn có trang đang mở. */
+  function tabItems(navAll, route) {
+    var có = {}, out = [];
+    navAll.forEach(function (n) { có[n[0]] = 1; });
+    TAB_ORDER.forEach(function (k) { if (có[k] && TAB_IC[k] && out.length < 4) out.push(k); });
+    if (có[route] && TAB_IC[route] && out.indexOf(route) < 0) out[3] = route;
+    return out;
+  }
+  function tabBar(navAll, route) {
+    var ic = function (k) { return '<svg viewBox="0 0 24 24" aria-hidden="true">' + TAB_IC[k] + '</svg>'; };
+    var tabs = tabItems(navAll, route).map(function (k) {
+      return '<a class="tab' + (route === k ? ' on' : '') + '" href="#/' + k + '">' + ic(k) + '<span>' + h(TAB_NAME[k] || k) + '</span></a>';
+    }).join('');
+    return '<nav class="tabbar no-print" aria-label="Điều hướng nhanh">' + tabs +
+      '<button type="button" class="tab" data-act="toggleSide" aria-label="Mở menu đầy đủ">' + ic('menu') + '<span>Menu</span></button></nav>';
+  }
   function shell(route, title, showPeriod) {
     var navLink = function (n) {
       var on = route === n[0] || (n[0] === (S.hasReports ? 'duyet' : 'baocao') && route === 'phieu') || (n[0] === 'pp2duyet' && route === 'pp2phieu');
@@ -190,7 +227,7 @@
       '<div class="brand">' + LOGO + '<div><b>' + APP_TITLE + '</b><small>' + h(S.config.orgName || APP_SUB) + '</small></div></div>' + nav +
       '<div class="who"><span><b>' + h(S.user.fullName) + '</b>' + h(S.user.title || LEVEL[S.user.level]) + '<br>' + h(unitName(S.user.unitId)) + '</span>' +
       '<button class="btn" data-act="logout">Đăng xuất</button></div></aside>' +
-      '<main class="main"><div class="top"><div class="ttl"><button class="burger no-print" data-act="toggleSide" aria-label="Ẩn hoặc hiện bảng điều hướng bên trái" title="Ẩn / hiện bảng bên trái"><span></span><span></span><span></span></button><h1>' + h(title) + '</h1></div>' + sel + '</div><div id="view"><div class="loading">Đang tải…</div></div></main></div>';
+      '<main class="main"><div class="top"><div class="ttl"><button class="burger no-print" data-act="toggleSide" aria-label="Ẩn hoặc hiện bảng điều hướng bên trái" title="Ẩn / hiện bảng bên trái"><span></span><span></span><span></span></button><h1>' + h(title) + '</h1></div>' + sel + '</div><div id="view"><div class="loading">Đang tải…</div></div></main>' + tabBar(navAll, route) + '</div>';
     var ps = $('#periodSel');
     if (ps) ps.addEventListener('change', function () { S.periodId = ps.value; S.ov = null; render(); });
     return $('#view');

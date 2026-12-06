@@ -1532,11 +1532,6 @@
    * ===================================================================== */
   var RATE_SHORT = { xs: 'Xuất sắc', tot: 'Tốt', ht: 'Hoàn thành', kht: 'Không hoàn thành' };
   var RATE_BADGE = { xs: 'b-green', tot: 'b-blue', ht: 'b-gray', kht: 'b-amber' };
-  function fsize(n) { n = Number(n) || 0; return n >= 1048576 ? fmt(n / 1048576) + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB'; }
-  function evName(x) { return x.id + '_' + x.name; }
-  function evLinks(t) {
-    return (t.ev || []).map(function (x) { return '<a href="#" class="evl" data-act="evView" data-id="' + h(x.id) + '" title="Mở minh chứng">📎 ' + h(evName(x)) + '</a>'; }).join('');
-  }
   /** Phần bổ sung dưới tên công việc: hạn, ngày hoàn thành, tiến độ, điểm thưởng, minh chứng, kết quả xác nhận, phản hồi. */
   function extraHtml(t, ti, edit) {
     var d = E.d, out = t.code ? catInfoHtml(t, ti) : '', maxB = (d.rule || {}).maxBonus || 5, mine = d.owner.id === S.user.id;
@@ -3240,6 +3235,11 @@
   }
 
   /* ---------- Minh chứng ---------- */
+  function fsize(n) { n = Number(n) || 0; return n >= 1048576 ? fmt(n / 1048576) + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB'; }
+  function evName(x) { return x.id + '_' + x.name; }
+  function evLinks(t) {
+    return (t.ev || []).map(function (x) { return '<a href="#" class="evl" data-act="evView" data-id="' + h(x.id) + '" title="Mở minh chứng">📎 ' + h(evName(x)) + '</a>'; }).join('');
+  }
   function evModal(ti) {
     var t = E.tasks[ti], d = E.d, list = t.ev || [], can = d.perms.canEdit && d.owner.id === S.user.id && (!t.locked || d.perms.selfScore);
     modal.innerHTML = '<div class="dlg" style="max-width:640px"><h2>Minh chứng của công việc số ' + (ti + 1) + '</h2><p class="small">' + h(t.name || '(chưa ghi tên công việc)') + '</p>' +
@@ -3722,6 +3722,40 @@
     if ((m = /^\s*(\d+(?:\/\d+)?)\s*giờ/.exec(t))) return Math.round(fr(m[1]) * 1e4) / 1e4;
     return Math.round(point * 4 * 1e6) / 1e6;
   }
+  function catAdminHtml() {
+    var all = S.cat || [], types = [], seen = {};
+    all.forEach(function (c) { if (!seen[c.type]) { seen[c.type] = 1; types.push(c.type); } });
+    var list = all.filter(function (c) { return !CADM.type || c.type === CADM.type; });
+    return '<div class="card"><div class="actions" style="justify-content:space-between;margin-bottom:12px"><div><h2 style="margin:0">Danh mục sản phẩm <span class="muted small" style="font-weight:400">· ' + all.length + ' mã, ' + types.length + ' loại</span></h2>' +
+      '<label class="f" style="margin:8px 0 0;max-width:340px"><span>Lọc theo loại sản phẩm</span><select id="caType"><option value="">Tất cả các loại</option>' + opts(types.map(function (t) { return [t, t]; }), CADM.type) + '</select></label></div>' +
+      '<div class="actions"><button class="btn" data-act="caImportOpen">Nạp từ Excel</button><button class="btn" data-act="caExcel">Xuất ra Excel</button><button class="btn primary" data-act="caEdit" data-id="">Thêm mã sản phẩm</button></div></div>' +
+      '<div class="tbl-wrap"><table class="tbl"><thead><tr><th class="num">TT</th><th>Loại sản phẩm</th><th>Mã</th><th>Tên sản phẩm</th><th>Thời gian chuẩn</th><th>Mức N</th><th class="num">Điểm chuẩn</th><th>Đơn vị tính</th><th class="num">Giờ chuẩn</th><th></th></tr></thead><tbody>' +
+      (list.map(function (c) {
+        return '<tr' + (c.active ? '' : ' style="opacity:.55"') + '><td class="num">' + c.order + '</td><td>' + h(c.type) + '</td><td class="nowrap"><b>' + h(c.id) + '</b></td><td>' + h(c.name) + (c.example ? '<div class="muted small">' + h(c.example.slice(0, 180)) + (c.example.length > 180 ? '…' : '') + '</div>' : '') + '</td>' +
+          '<td class="nowrap">' + h(c.time) + '</td><td>' + h(c.level) + '</td><td class="num"><b>' + f4(c.point) + '</b></td><td>' + h(c.unit) + '</td><td class="num">' + f4(c.hours) + '</td>' +
+          '<td class="right nowrap"><button class="btn sm" data-act="caEdit" data-id="' + h(c.id) + '">Sửa</button> <button class="btn sm danger" data-act="caDel" data-id="' + h(c.id) + '">Xoá</button></td></tr>';
+      }).join('') || '<tr><td colspan="10" class="muted center">Danh mục chưa có mã nào. Bấm “Nạp từ Excel” để nạp tệp danh mục của cơ quan.</td></tr>') + '</tbody></table></div>' +
+      '<p class="muted small" style="margin:10px 0 0">Điểm giao chuẩn của một công việc = điểm chuẩn của mã × số lượng. Sửa danh mục chỉ áp dụng cho các việc kê sau đó; việc đã kê giữ điểm chuẩn tại thời điểm kê. Giờ chuẩn dùng để đối chiếu với quỹ giờ làm việc của kỳ.</p></div>';
+  }
+  function caRedraw() { $('#view').innerHTML = adminHtml('catalog'); }
+  var CAX = null;
+  /** Đọc sheet theo mẫu "DANH MỤC SẢN PHẨM": TT, Loại sản phẩm, Mục đích, Tên sản phẩm, Mã, Ví dụ, Thời gian tiêu chuẩn, Mức N, Điểm theo mức N, Đơn vị tính, (số lượng), Điểm chuẩn. Ô gộp ở cột Loại, Mục đích được điền xuống. */
+  function catFromRows(rows) {
+    var out = [], type = '', purpose = '';
+    rows.forEach(function (r) {
+      r = (r || []).map(function (x) { return String(x == null ? '' : x).trim(); });
+      if (!r.length || /^tt$/i.test(r[0]) || /mã sản phẩm/i.test(r[4] || '')) return;
+      if (r[1]) type = r[1];
+      if (r[2]) purpose = r[2];
+      var id = r[4] || '', point = Number(String(r[11] || r[8] || '').replace(',', '.'));
+      if (!id || !(point > 0)) return;
+      var name = (r[3] || '').replace(/\s*\n\s*/g, ' ').trim(), note = /\(Cân nhắc\)/i.test(name) ? ' (đang cân nhắc)' : '';
+      name = name.replace(/\s*\(Cân nhắc\)\s*/i, ' ').trim();
+      out.push({ order: Number(r[0]) || out.length + 1, type: type, purpose: purpose, name: name, id: id, example: (r[5] || '').replace(/\s+/g, ' ').trim(), time: r[6] || '', level: (r[7] || '') + note,
+        point: point, unit: r[9] || '', hours: hoursFromTime(r[6], point, r[9] || '') });
+    });
+    return out;
+  }
 /* ---------- Nhật ký sử dụng (quản trị) ---------- */
   function useUnitIds(id) { // đơn vị được chọn và các đơn vị con
     var ok = {}; ok[id] = true;
@@ -4085,41 +4119,6 @@
       XLSX.writeFile(wb, 'NhatKySuDung_' + d.from + '_' + d.to + '.xlsx');
     });
   };
-
-  function catAdminHtml() {
-    var all = S.cat || [], types = [], seen = {};
-    all.forEach(function (c) { if (!seen[c.type]) { seen[c.type] = 1; types.push(c.type); } });
-    var list = all.filter(function (c) { return !CADM.type || c.type === CADM.type; });
-    return '<div class="card"><div class="actions" style="justify-content:space-between;margin-bottom:12px"><div><h2 style="margin:0">Danh mục sản phẩm <span class="muted small" style="font-weight:400">· ' + all.length + ' mã, ' + types.length + ' loại</span></h2>' +
-      '<label class="f" style="margin:8px 0 0;max-width:340px"><span>Lọc theo loại sản phẩm</span><select id="caType"><option value="">Tất cả các loại</option>' + opts(types.map(function (t) { return [t, t]; }), CADM.type) + '</select></label></div>' +
-      '<div class="actions"><button class="btn" data-act="caImportOpen">Nạp từ Excel</button><button class="btn" data-act="caExcel">Xuất ra Excel</button><button class="btn primary" data-act="caEdit" data-id="">Thêm mã sản phẩm</button></div></div>' +
-      '<div class="tbl-wrap"><table class="tbl"><thead><tr><th class="num">TT</th><th>Loại sản phẩm</th><th>Mã</th><th>Tên sản phẩm</th><th>Thời gian chuẩn</th><th>Mức N</th><th class="num">Điểm chuẩn</th><th>Đơn vị tính</th><th class="num">Giờ chuẩn</th><th></th></tr></thead><tbody>' +
-      (list.map(function (c) {
-        return '<tr' + (c.active ? '' : ' style="opacity:.55"') + '><td class="num">' + c.order + '</td><td>' + h(c.type) + '</td><td class="nowrap"><b>' + h(c.id) + '</b></td><td>' + h(c.name) + (c.example ? '<div class="muted small">' + h(c.example.slice(0, 180)) + (c.example.length > 180 ? '…' : '') + '</div>' : '') + '</td>' +
-          '<td class="nowrap">' + h(c.time) + '</td><td>' + h(c.level) + '</td><td class="num"><b>' + f4(c.point) + '</b></td><td>' + h(c.unit) + '</td><td class="num">' + f4(c.hours) + '</td>' +
-          '<td class="right nowrap"><button class="btn sm" data-act="caEdit" data-id="' + h(c.id) + '">Sửa</button> <button class="btn sm danger" data-act="caDel" data-id="' + h(c.id) + '">Xoá</button></td></tr>';
-      }).join('') || '<tr><td colspan="10" class="muted center">Danh mục chưa có mã nào. Bấm “Nạp từ Excel” để nạp tệp danh mục của cơ quan.</td></tr>') + '</tbody></table></div>' +
-      '<p class="muted small" style="margin:10px 0 0">Điểm giao chuẩn của một công việc = điểm chuẩn của mã × số lượng. Sửa danh mục chỉ áp dụng cho các việc kê sau đó; việc đã kê giữ điểm chuẩn tại thời điểm kê. Giờ chuẩn dùng để đối chiếu với quỹ giờ làm việc của kỳ.</p></div>';
-  }
-  function caRedraw() { $('#view').innerHTML = adminHtml('catalog'); }
-  var CAX = null;
-  /** Đọc sheet theo mẫu "DANH MỤC SẢN PHẨM": TT, Loại sản phẩm, Mục đích, Tên sản phẩm, Mã, Ví dụ, Thời gian tiêu chuẩn, Mức N, Điểm theo mức N, Đơn vị tính, (số lượng), Điểm chuẩn. Ô gộp ở cột Loại, Mục đích được điền xuống. */
-  function catFromRows(rows) {
-    var out = [], type = '', purpose = '';
-    rows.forEach(function (r) {
-      r = (r || []).map(function (x) { return String(x == null ? '' : x).trim(); });
-      if (!r.length || /^tt$/i.test(r[0]) || /mã sản phẩm/i.test(r[4] || '')) return;
-      if (r[1]) type = r[1];
-      if (r[2]) purpose = r[2];
-      var id = r[4] || '', point = Number(String(r[11] || r[8] || '').replace(',', '.'));
-      if (!id || !(point > 0)) return;
-      var name = (r[3] || '').replace(/\s*\n\s*/g, ' ').trim(), note = /\(Cân nhắc\)/i.test(name) ? ' (đang cân nhắc)' : '';
-      name = name.replace(/\s*\(Cân nhắc\)\s*/i, ' ').trim();
-      out.push({ order: Number(r[0]) || out.length + 1, type: type, purpose: purpose, name: name, id: id, example: (r[5] || '').replace(/\s+/g, ' ').trim(), time: r[6] || '', level: (r[7] || '') + note,
-        point: point, unit: r[9] || '', hours: hoursFromTime(r[6], point, r[9] || '') });
-    });
-    return out;
-  }
 
   Object.assign(ACT, {
     catOne: function (el) { catPush([el.dataset.id]); },

@@ -753,7 +753,7 @@ function KPI_modelInfo_(ss, id) {
 /* ---------- Trang baocaohocNQ7 ----------
  * Bảng tính riêng, không đụng dữ liệu KPI. Cột: A họ tên, C số CCCD, F đã học (X), G ngày giờ, I đơn vị cơ sở.
  * Không gửi: chỉ trả thống kê. Có cccd: đánh dấu đã học. Có thêm name + unit: ghi người chưa có trong danh sách.
- * Trang mở công khai nên không bao giờ trả về họ tên hay số CCCD trong danh sách. */
+ * Trang mở công khai: chỉ trả họ tên của đúng số CCCD vừa báo cáo (để chúc mừng), không trả thông tin nào khác. */
 var NQ7_SHEET_ID = '12A8Fzae11OQFuz0cDgvM10-zAN4nhdqUMoEkmzFit6U', NQ7_GID = 1634304238;
 
 function NQ7_handle_(d) {
@@ -771,11 +771,11 @@ function NQ7_handle_(d) {
     if (cccd) {
       var i = rows.findIndex(function (r) { return r[2].trim() === cccd; }), now = new Date();
       if (i >= 0 && rows[i][5].trim()) {
-        out = { status: 'already', time: rows[i][6] }; // giữ ngày giờ báo cáo lần đầu
+        out = { status: 'already', time: rows[i][6], name: rows[i][0].trim() }; // giữ ngày giờ báo cáo lần đầu
       } else if (i >= 0) {
         sh.getRange(i + 2, 7).setNumberFormat('dd/MM/yyyy HH:mm:ss');
         sh.getRange(i + 2, 6, 1, 2).setValues([['X', now]]);
-        rows[i][5] = 'X'; out = { status: 'marked' };
+        rows[i][5] = 'X'; out = { status: 'marked', name: rows[i][0].trim() };
       } else if (!d.name && !d.unit) {
         out = { status: 'notfound' };
       } else {
@@ -787,7 +787,7 @@ function NQ7_handle_(d) {
         sh.getRange(last + 1, 7).setNumberFormat('dd/MM/yyyy HH:mm:ss');
         var row = [name.toLocaleUpperCase('vi'), '', cccd, '', '', 'X', now, '', unit];
         sh.getRange(last + 1, 1, 1, 9).setValues([row]);
-        rows.push(row); out = { status: 'added' };
+        rows.push(row); out = { status: 'added', name: row[0] };
       }
       SpreadsheetApp.flush();
     }

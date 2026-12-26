@@ -19,7 +19,7 @@ module.exports = run;
 if (require.main === module) {
   assert.deepStrictEqual(run({}).data.units, [{ name: 'ĐV1', total: 1, done: 0 }, { name: 'ĐV2', total: 1, done: 0 }]);
   assert(!run({ cccd: '123' }).ok);
-  assert.equal(run({ cccd: '000000000002' }).data.status, 'marked');
+  const m = run({ cccd: '000000000002' }).data; assert.equal(m.status, 'marked'); assert.equal(m.name, 'B');
   assert.equal(data[2][5], 'X'); assert(data[2][6] instanceof Date); assert.equal(data[1][5], '');
   const t = data[2][6];
   assert.equal(run({ cccd: '000000000002' }).data.status, 'already'); assert.strictEqual(data[2][6], t);
@@ -27,7 +27,7 @@ if (require.main === module) {
   assert(!run({ cccd: '000000000009', name: '=1+1', unit: 'ĐV1' }).ok);
   assert(!run({ cccd: '000000000009', name: 'Lê Na', unit: 'lạ' }).ok); assert.equal(data.length, 3);
   const d = run({ cccd: '000000000009', name: ' lê  thị na ', unit: 'ĐV2' }).data;
-  assert.equal(d.status, 'added'); assert.deepStrictEqual(d.units[1], { name: 'ĐV2', total: 2, done: 2 });
+  assert.equal(d.status, 'added'); assert.equal(d.name, 'LÊ THỊ NA'); assert.deepStrictEqual(d.units[1], { name: 'ĐV2', total: 2, done: 2 });
   assert.equal(data[3][0], 'LÊ THỊ NA'); assert.equal(data[3][2], '000000000009'); assert.equal(data[3][8], 'ĐV2');
   assert.equal(locks, 0);
   console.log('NQ7: đạt');

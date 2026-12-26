@@ -16,7 +16,7 @@
     form .btn { width: 100%; justify-content: center; font-size: 17px; padding: 12px; white-space: normal; }
     #msg { margin: 14px 0 0; font-weight: 600; text-align: center; }
     #msg:empty { display: none; }
-    #msg.good { color: #08704d; } #msg.bad { color: var(--red); }
+    #msg.good { color: #08704d; font-size: 20px; } #msg.bad { color: var(--red); }
     .stats { display: grid; grid-template-columns: 280px 1fr; gap: 20px; align-items: start; }
     .chart { text-align: center; }
     #pie { width: 200px; height: 200px; border-radius: 50%; margin: 16px auto; background: var(--c-none); }
@@ -61,10 +61,11 @@
   <script src="assets/config.js"></script>
   <script>
     const $ = id => document.getElementById(id);
+    const CHUC = 'Chúc mừng Anh/Chị đã hoàn thành khoá học!';
     const DONE = {
-      marked: () => 'Đã ghi nhận kết quả học. Xin cảm ơn!',
-      added: () => 'Đã thêm vào danh sách và ghi nhận kết quả học. Xin cảm ơn!',
-      already: d => 'Số Căn cước công dân này đã báo cáo' + (d.time ? ' lúc ' + d.time : '') + '.'
+      marked: () => CHUC,
+      added: () => CHUC,
+      already: d => CHUC + ' (Đã ghi nhận' + (d.time ? ' lúc ' + d.time : '') + '.)'
     };
     function say(text, cls) { $('msg').textContent = text; $('msg').className = cls || ''; }
     function more(show) { $('more').hidden = !show; if (!show) { $('unit').value = ''; $('name').value = ''; } }

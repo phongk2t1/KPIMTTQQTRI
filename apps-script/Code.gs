@@ -379,6 +379,7 @@ function doPost(e) {
   var req;
   try { req = JSON.parse(e.postData.contents); }
   catch (x) { return json_({ ok: false, error: 'Yêu cầu không hợp lệ.' }); }
+  if (req && req.action === 'nq7') return json_(NQ7_handle_(req.data || {})); // trang baocaohocNQ7, tách khỏi dữ liệu KPI
   var lock = null;
   if (!KPI_READ_ACTIONS[req.action]) {
     lock = LockService.getScriptLock();
@@ -747,4 +748,62 @@ function KPI_modelInfo_(ss, id) {
     return o;
   }
   return null;
+}
+
+/* ---------- Trang baocaohocNQ7 ----------
+ * Bảng tính riêng, không đụng dữ liệu KPI. Cột: A họ tên, C số CCCD, F đã học (X), G ngày giờ, I đơn vị cơ sở.
+ * Không gửi: chỉ trả thống kê. Có cccd: đánh dấu đã học. Có thêm name + unit: ghi người chưa có trong danh sách.
+ * Trang mở công khai nên không bao giờ trả về họ tên hay số CCCD trong danh sách. */
+var NQ7_SHEET_ID = '12A8Fzae11OQFuz0cDgvM10-zAN4nhdqUMoEkmzFit6U', NQ7_GID = 1634304238;
+
+function NQ7_handle_(d) {
+  var lock = null;
+  try {
+    var cccd = String(d.cccd || '').trim(), out = { status: 'stats' };
+    if (cccd) {
+      if (!/^\d{12}$/.test(cccd)) return { ok: false, error: 'Số Căn cước công dân phải gồm đúng 12 chữ số.' };
+      lock = LockService.getScriptLock();
+      try { lock.waitLock(28000); }
+      catch (x) { lock = null; return { ok: false, error: 'Máy chủ đang bận ghi dữ liệu, vui lòng bấm lại sau ít giây.' }; }
+    }
+    var sh = SpreadsheetApp.openById(NQ7_SHEET_ID).getSheets().filter(function (s) { return s.getSheetId() === NQ7_GID; })[0];
+    var last = sh.getLastRow(), rows = sh.getRange(1, 1, last, 9).getDisplayValues().slice(1);
+    if (cccd) {
+      var i = rows.findIndex(function (r) { return r[2].trim() === cccd; }), now = new Date();
+      if (i >= 0 && rows[i][5].trim()) {
+        out = { status: 'already', time: rows[i][6] }; // giữ ngày giờ báo cáo lần đầu
+      } else if (i >= 0) {
+        sh.getRange(i + 2, 7).setNumberFormat('dd/MM/yyyy HH:mm:ss');
+        sh.getRange(i + 2, 6, 1, 2).setValues([['X', now]]);
+        rows[i][5] = 'X'; out = { status: 'marked' };
+      } else if (!d.name && !d.unit) {
+        out = { status: 'notfound' };
+      } else {
+        var name = String(d.name || '').normalize('NFC').replace(/\s+/g, ' ').trim(), unit = String(d.unit || '');
+        if (!/^\p{L}[\p{L} .'-]{1,79}$/u.test(name)) return { ok: false, error: 'Vui lòng nhập họ và tên (chỉ gồm chữ cái).' };
+        if (!unit || !rows.some(function (r) { return r[8].trim() === unit; })) return { ok: false, error: 'Vui lòng chọn đơn vị cơ sở trong danh sách.' };
+        sh.insertRowAfter(last);
+        sh.getRange(last + 1, 3).setNumberFormat('@'); // giữ số 0 ở đầu
+        sh.getRange(last + 1, 7).setNumberFormat('dd/MM/yyyy HH:mm:ss');
+        var row = [name.toLocaleUpperCase('vi'), '', cccd, '', '', 'X', now, '', unit];
+        sh.getRange(last + 1, 1, 1, 9).setValues([row]);
+        rows.push(row); out = { status: 'added' };
+      }
+      SpreadsheetApp.flush();
+    }
+    var by = {};
+    rows.forEach(function (r) {
+      var u = r[8].trim();
+      if (!u) return;
+      by[u] = by[u] || { name: u, total: 0, done: 0 };
+      by[u].total++;
+      if (r[5].trim()) by[u].done++;
+    });
+    out.units = Object.keys(by).map(function (u) { return by[u]; });
+    return { ok: true, data: out };
+  } catch (x) {
+    return { ok: false, error: 'Lỗi máy chủ: ' + x.message };
+  } finally {
+    if (lock) lock.releaseLock();
+  }
 }
